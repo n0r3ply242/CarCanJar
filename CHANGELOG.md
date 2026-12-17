@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+### Hinzugefügt
+- GitHub Actions `firmware.yml`: Host-Tests + Firmware-Build (ESP-IDF v5.5.7) bei jedem Push/PR; bei Tag `v*` automatisches Pre-release mit BIN-Dateien und SHA256.
+- Flash-Anleitung inkl. Windows: `docs/FLASHING.md`.
+
 ## [0.1.0] – 2026-12-17
 
 ### Hinzugefügt

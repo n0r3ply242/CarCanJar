@@ -19,3 +19,8 @@
 - Dimmen der Hintergrundbeleuchtung laut Waveshare nicht möglich (nur Ein/Aus).
 - Fahrzeugspezifische Bitraten/Signale W639/W251: nicht verifiziert.
 - Projektlizenz: Entscheidung Eigentümer.
+
+## 2026-12-17 – Release-Prozess
+- Release v0.1.0 als Pre-release (nicht auf Hardware getestet), Komplettimage an 0x0.
+- CI: `.github/workflows/firmware.yml` nutzt Docker-Image `espressif/idf:v5.5.7` über `espressif/esp-idf-ci-action@v1.2.0`. Tag muss zu `CC_FW_VERSION` passen.
+- Neues Release: Version in `cc_version.h` + CHANGELOG erhöhen, mergen, Tag `vX.Y.Z` pushen.
