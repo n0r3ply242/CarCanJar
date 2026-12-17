@@ -1,0 +1,21 @@
+# Entwicklungsprotokoll
+
+## 2026-12-17 – V0.1.0
+- Repo enthielt nur README. Struktur aufgebaut (ESP-IDF-Projekt, Komponenten, Simulator, Tests, Doku).
+- Versionen festgelegt: ESP-IDF v5.5.7, LVGL v9.5.0 (gleiche LVGL-Version wie ESP-IDF-5.5-Beispiel `rgb_panel`).
+- Pins aus Waveshare-GitHub + Wiki übernommen, Quelle je Block in `toca_pins.h`.
+- GT911-Treiber aus esp-bsp eingebunden (offline baubar, keine Registry nötig).
+- Eigener LVGL-Port statt `esp_lvgl_adapter`: weniger Abhängigkeiten, Registry in der Build-Umgebung nicht erreichbar.
+- CAN: Listen-only fest verdrahtet, Ringpuffer, Sniffer, Busauslastung (Schätzung), verlorene Frames.
+- Logger: SavvyCAN-CSV, gegen SavvyCAN-Quellcode geprüft. Marker in Zusatzdatei. Keine Formatierung.
+- Signal-Labor: Referenz/Ereignis/Differenz; Host-Test mit simulierten Daten (2 Ereignis-Bytes gefunden, 11 Rausch-Bytes ausgeblendet).
+- UI nach Design-Screenshots des Eigentümers; Screenshots im Simulator geprüft (`docs/screenshots/`).
+- Build: `idf.py build` OK, App ≈ 925 KB (87 % Partition frei). Host-Tests bestanden.
+
+### Offen
+- **Test auf echter Hardware** (Display-Timing, Touch, SD, CAN am Fahrzeug).
+- RTC-Treiber (PCF85063A), Uhrzeit im Header zeigt bis dahin `--:--`.
+- Bordspannungsmessung: kein dokumentierter Messpfad.
+- Dimmen der Hintergrundbeleuchtung laut Waveshare nicht möglich (nur Ein/Aus).
+- Fahrzeugspezifische Bitraten/Signale W639/W251: nicht verifiziert.
+- Projektlizenz: Entscheidung Eigentümer.
