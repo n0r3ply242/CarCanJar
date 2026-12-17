@@ -1,0 +1,98 @@
+# CarCanJar – Firmware bauen, testen und bei Tag "v*" als Release veröffentlichen.
+# ESP-IDF-Docker-Image: espressif/idf (Version siehe IDF_VERSION), Action: espressif/esp-idf-ci-action (MIT).
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  IDF_VERSION: v5.5.7
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Simulator + Host-Tests bauen
+        run: |
+          cmake -B build-sim -S simulator
+          cmake --build build-sim -j --target carcanjar_tests
+          ctest --test-dir build-sim --output-on-failure
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Version bestimmen
+        id: ver
+        run: |
+          FW=$(sed -n 's/^#define CC_FW_VERSION *"\(.*\)"/\1/p' components/cc_core/include/cc_version.h)
+          echo "fw=$FW" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$FW" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zu CC_FW_VERSION $FW (cc_version.h)"; exit 1
+          fi
+
+      - name: Firmware bauen (ESP-IDF ${{ env.IDF_VERSION }})
+        uses: espressif/esp-idf-ci-action@v1.2.0
+        with:
+          esp_idf_version: ${{ env.IDF_VERSION }}
+          target: esp32s3
+          command: idf.py build && idf.py merge-bin -o carcanjar_v${{ steps.ver.outputs.fw }}_merged.bin
+
+      - name: Dateien sammeln
+        run: |
+          V=${{ steps.ver.outputs.fw }}
+          mkdir -p dist
+          sudo cp build/carcanjar_v${V}_merged.bin build/carcanjar.bin \
+                  build/bootloader/bootloader.bin build/partition_table/partition-table.bin \
+                  build/flash_args dist/
+          sudo cp docs/FLASHING.md dist/FLASHING.md
+          sudo chown -R "$(id -u)" dist
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: carcanjar-firmware-${{ steps.ver.outputs.fw }}
+          path: dist/
+
+      - name: Release-Text aus CHANGELOG
+        if: github.ref_type == 'tag'
+        run: |
+          V=${{ steps.ver.outputs.fw }}
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
+          cat >> notes.md <<EOT
+
+          ## Flashen
+          Komplettimage \`carcanjar_v${V}_merged.bin\` an Adresse **0x0**:
+          \`\`\`
+          python -m esptool --chip esp32s3 -p COM5 -b 460800 write-flash 0x0 carcanjar_v${V}_merged.bin
+          \`\`\`
+          Einzeldateien: bootloader 0x0, partition-table 0x8000, carcanjar 0x10000. Windows-Anleitung: \`FLASHING.md\`.
+
+          > Pre-release: Erst nach erfolgreichem Hardwaretest manuell als Release markieren.
+          EOT
+
+      - name: GitHub-Release anlegen/aktualisieren (Pre-release)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --prerelease \
+              --title "CarCanJar $GITHUB_REF_NAME" --notes-file notes.md
+          fi
+
+permissions:
+  contents: write

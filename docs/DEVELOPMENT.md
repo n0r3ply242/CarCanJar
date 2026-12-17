@@ -13,9 +13,9 @@ idf.py -p /dev/ttyACM0 flash monitor
 ```
 Alternativ ein Image: `idf.py merge-bin -o carcanjar_merged.bin` → mit esptool bei `0x0` flashen:
 ```bash
-esptool.py --chip esp32s3 -p /dev/ttyACM0 -b 921600 write_flash 0x0 build/carcanjar_merged.bin
+python -m esptool --chip esp32s3 -p /dev/ttyACM0 -b 460800 write-flash 0x0 build/carcanjar_merged.bin
 ```
-Partitionen: `partitions.csv` (factory 7 MB). Download-Modus falls nötig: BOOT halten, RESET drücken.
+Partitionen: `partitions.csv` (factory 7 MB). Details, Windows-Anleitung und Flash-Adressen: [FLASHING.md](FLASHING.md).
 
 ## USB-Konsole
 `idf.py monitor` → Prompt `carcanjar>`. Befehle: `info`, `can`, `can_start [bitrate]`, `can_stop`, `can_table`, `stream on|off`, `sd`, `log_start`, `log_stop`, `marker <text>`, `ls`.

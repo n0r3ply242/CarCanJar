@@ -22,6 +22,10 @@ auf dem **Waveshare ESP32-S3-Touch-LCD-4.3B(-BOX)** (Codename **ToCa**).
 | PC-Simulator (SDL2) + Host-Tests | ✅ |
 | Dashboard, Fehlersuche, Steuergeräte, Steuerung, KI, Service | 🔒 Struktur vorbereitet; aktive Diagnose erst mit Sendefreigabe |
 
+## Firmware herunterladen
+
+Fertige BIN-Dateien: [Releases](https://github.com/n0r3ply242/CarCanJar/releases) · Anleitung: [docs/FLASHING.md](docs/FLASHING.md)
+
 ## Schnellstart
 
 ```bash
