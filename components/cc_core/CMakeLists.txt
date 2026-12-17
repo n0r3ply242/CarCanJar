@@ -1,0 +1,8 @@
+# cc_core: plattformunabhängige Logik (Firmware + PC-Simulator)
+set(CC_CORE_SRCS src/cc_sniffer.c src/cc_savvycan.c src/cc_vehicle.c src/cc_lab.c)
+if(ESP_PLATFORM)
+    idf_component_register(SRCS ${CC_CORE_SRCS} INCLUDE_DIRS include)
+else()
+    add_library(cc_core STATIC ${CC_CORE_SRCS})
+    target_include_directories(cc_core PUBLIC include)
+endif()

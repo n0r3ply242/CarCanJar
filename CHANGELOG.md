@@ -1,0 +1,19 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
+
+## [0.1.0] – 2026-12-17
+
+### Hinzugefügt
+- ESP-IDF-Projekt (v5.5.7) für Waveshare ESP32-S3-Touch-LCD-4.3B(-BOX) „ToCa“, 16 MB Flash, 8 MB PSRAM.
+- Board-Support `toca_bsp`: I2C, CH422G (Schattenregister), RGB-LCD, GT911-Touch, Backlight, microSD (SPI, CS über EXIO4).
+- LVGL 9.5.0 (Submodule) mit eigenem Port: Direct-Mode, 2 PSRAM-Framebuffer, LVGL-Task auf Core 1.
+- Schriften Montserrat mit Umlauten + Font-Awesome-Icons (`tools/fonts/gen_fonts.sh`).
+- UI: Fahrzeugauswahl, Hauptmenü 3×3, CAN-Sniffer, Signal-Labor, Datenlogger, Einstellungen,
+  vorbereitete Seiten Dashboard/Fehlersuche/Steuergeräte/Steuerung/KI-Diagnose/Service.
+- Passiver CAN-Empfang `cc_can` (TWAI Listen-only, RX-Task Core 0, Ringpuffer 8192 Frames, Statistik, Busauslastung).
+- Datenlogger `cc_storage`: SavvyCAN-GVRET-CSV auf SD, Marker-Datei, keine automatische Formatierung.
+- USB-Debug-Konsole `cc_console` (esp_console über USB-Serial-JTAG).
+- Plattformunabhängiger Kern `cc_core` (Sniffer-Tabelle, SavvyCAN-Format, Fahrzeugprofile, Signal-Labor-Analyse).
+- PC-Simulator (SDL2 / headless Screenshots) und Host-Tests.
+- Dokumentation: README, CLAUDE.md, ROADMAP, docs/*.
