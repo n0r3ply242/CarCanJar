@@ -14,7 +14,7 @@ static cc_page_t s_page = CC_PAGE_COUNT;
 
 static const cc_page_desc_t s_pages[CC_PAGE_COUNT] = {
     [CC_PAGE_VEHICLE]   = { "Fahrzeug auswählen", "Profil für Diagnose und CAN", CC_ICON_CAR, CC_PAGE_MENU, page_vehicle_create, NULL },
-    [CC_PAGE_MENU]      = { NULL, NULL, NULL, CC_PAGE_MENU, page_menu_create, NULL },
+    [CC_PAGE_MENU]      = { NULL, NULL, NULL, CC_PAGE_VEHICLE, page_menu_create, NULL },
     [CC_PAGE_DASHBOARD] = { "Dashboard", "Live-Fahrzeugdaten", CC_ICON_DASHBOARD, CC_PAGE_MENU, page_dashboard_create, NULL },
     [CC_PAGE_DTC]       = { "Fehlersuche", "Fehlerspeicher, Details und Diagnose", CC_ICON_DTC, CC_PAGE_MENU, page_dtc_create, NULL },
     [CC_PAGE_ECU]       = { "Steuergeräte", "Erkennung und Identifikation", CC_ICON_ECU, CC_PAGE_MENU, page_ecu_create, NULL },
@@ -24,6 +24,11 @@ static const cc_page_desc_t s_pages[CC_PAGE_COUNT] = {
     [CC_PAGE_AI]        = { "KI-Diagnose", "Schnittstelle vorbereitet", CC_ICON_AI, CC_PAGE_MENU, page_ai_create, NULL },
     [CC_PAGE_SERVICE]   = { "Service", "Wartung und Reparatur", CC_ICON_SERVICE, CC_PAGE_MENU, page_service_create, NULL },
     [CC_PAGE_SETTINGS]  = { "Einstellungen", "System und Fahrzeugprofil", CC_ICON_SETTINGS, CC_PAGE_MENU, page_settings_create, page_settings_destroy },
+#ifdef ESP_PLATFORM
+    [CC_PAGE_WIFI] = { "WLAN", "2,4 GHz", CC_ICON_WIFI, CC_PAGE_SETTINGS, page_wifi, NULL },
+    [CC_PAGE_FIN] = { "Fahrzeugordner", "FIN / VIN", CC_ICON_CAR, CC_PAGE_LOGGER, page_fin, NULL },
+    [CC_PAGE_FILES] = { "SD-Dateien", "Nur lesen", CC_ICON_SD, CC_PAGE_LOGGER, page_files, NULL },
+#endif
     [CC_PAGE_LAB]       = { "Signal-Labor", "CAN-Sniffer \xE2\x80\xBA Ereignisanalyse", CC_ICON_LAB, CC_PAGE_SNIFFER, page_lab_create, NULL },
 };
 
@@ -50,31 +55,31 @@ static void build_header(lv_obj_t *scr)
 
     /* Zurück-Taste (auf Unterseiten), sonst Logo */
     s_hdr_back = lv_button_create(h);
-    lv_obj_set_size(s_hdr_back, 64, 52);
+    lv_obj_set_size(s_hdr_back, 94, 52);
     lv_obj_align(s_hdr_back, LV_ALIGN_LEFT_MID, 6, 0);
     lv_obj_set_style_bg_color(s_hdr_back, CC_COL_SURFACE2, 0);
     lv_obj_set_style_bg_color(s_hdr_back, CC_COL_ACCENT_DK, LV_STATE_PRESSED);
     lv_obj_set_style_radius(s_hdr_back, 10, 0);
     lv_obj_set_style_shadow_width(s_hdr_back, 0, 0);
-    lv_obj_t *bl = cc_label(s_hdr_back, &cc_font_24, CC_COL_TEXT, CC_ICON_BACK);
+    lv_obj_t *bl = cc_label(s_hdr_back, &cc_font_18, CC_COL_TEXT, "Zurück");
     lv_obj_center(bl);
     lv_obj_add_event_cb(s_hdr_back, back_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *logo = lv_label_create(h);
     lv_label_set_recolor(logo, true);
-    lv_obj_set_style_text_font(logo, &cc_font_24, 0);
+    lv_obj_set_style_text_font(logo, &cc_font_18, 0);
     lv_obj_set_style_text_color(logo, CC_COL_TEXT, 0);
     lv_label_set_text(logo, "CarCan#DC2626 Jar#");
-    lv_obj_align(logo, LV_ALIGN_LEFT_MID, 82, 0);
+    lv_obj_align(logo, LV_ALIGN_LEFT_MID, 108, 0);
 
     s_hdr_icon = cc_label(h, &cc_font_24, CC_COL_ACCENT, "");
     lv_obj_align(s_hdr_icon, LV_ALIGN_LEFT_MID, 222, 0);
     s_hdr_title = cc_label(h, &cc_font_24, CC_COL_TEXT, "");
-    lv_obj_set_width(s_hdr_title, 262);
+    lv_obj_set_width(s_hdr_title, 215);
     lv_label_set_long_mode(s_hdr_title, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_align(s_hdr_title, LV_ALIGN_TOP_LEFT, 262, 6);
     s_hdr_sub = cc_label(h, &cc_font_14, CC_COL_TEXT2, "");
-    lv_obj_set_width(s_hdr_sub, 262);
+    lv_obj_set_width(s_hdr_sub, 215);
     lv_label_set_long_mode(s_hdr_sub, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_align(s_hdr_sub, LV_ALIGN_TOP_LEFT, 262, 38);
 
@@ -122,6 +127,10 @@ static void build_header(lv_obj_t *scr)
 static void header_update(lv_timer_t *t)
 {
     (void)t;
+#ifdef ESP_PLATFORM
+    lv_label_set_text(s_hdr_sim, wifi_status());
+    lv_obj_remove_flag(s_hdr_sim, LV_OBJ_FLAG_HIDDEN);
+#endif
     cc_can_stats_t st;
     cc_hal_can_get_stats(&st);
     lv_obj_t *lbl = lv_obj_get_child(s_hdr_can, 1);
@@ -151,6 +160,11 @@ void cc_ui_show(cc_page_t page)
     if (page >= CC_PAGE_COUNT) {
         return;
     }
+    if (page == CC_PAGE_VEHICLE) {
+        cc_log_status_t log;
+        cc_hal_log_get_status(&log);
+        if (log.active) page = CC_PAGE_LOGGER;
+    }
     if (s_page < CC_PAGE_COUNT && s_pages[s_page].destroy) {
         s_pages[s_page].destroy();
     }
@@ -160,7 +174,7 @@ void cc_ui_show(cc_page_t page)
 
     bool is_menu = (page == CC_PAGE_MENU);
     bool first_select = (page == CC_PAGE_VEHICLE && g_cc.settings.vehicle < 0);
-    if (is_menu || first_select) {
+    if (first_select) {
         lv_obj_add_flag(s_hdr_back, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_remove_flag(s_hdr_back, LV_OBJ_FLAG_HIDDEN);
@@ -183,6 +197,12 @@ void cc_ui_select_vehicle(int id)
     if (!v) {
         return;
     }
+#ifdef ESP_PLATFORM
+    if (!cc_folder_reset()) {
+        cc_ui_show(CC_PAGE_LOGGER);
+        return;
+    }
+#endif
     bool first = g_cc.settings.vehicle < 0;
     g_cc.settings.vehicle = id;
     if (first || g_cc.settings.can_bitrate == 0) {
@@ -222,5 +242,5 @@ void cc_ui_init(void)
 
     lv_timer_create(header_update, 500, NULL);
     header_update(NULL);
-    cc_ui_show(g_cc.vehicle ? CC_PAGE_MENU : CC_PAGE_VEHICLE);
+    cc_ui_show(CC_PAGE_VEHICLE);
 }

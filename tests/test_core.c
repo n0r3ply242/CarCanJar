@@ -71,6 +71,14 @@ int main(void)
     CHECK(lab.res[0].id == 0x200 && lab.res[0].byte_mask == 0x02 && !lab.res[0].new_id);
     CHECK(lab.res[1].id == 0x555 && lab.res[1].new_id);
 
+    char folder[32];
+    CHECK(cc_vehicle_folder(CC_VEHICLE_W639, "wdf63912345678901", folder));
+    CHECK(strcmp(folder, "W639_WDF63912345678901") == 0);
+    CHECK(cc_vehicle_folder(CC_VEHICLE_W251, "ABC12345678901234", folder));
+    CHECK(strcmp(folder, "W251_ABC12345678901234") == 0);
+    CHECK(!cc_vehicle_folder(CC_VEHICLE_W639, "123", folder));
+    CHECK(!cc_vehicle_folder(CC_VEHICLE_W639, "ABC1234567890123/", folder));
+    CHECK(!cc_vehicle_folder(CC_VEHICLE_W639, "ABC1234567890123I", folder));
     /* Fahrzeugprofile: keine erfundenen Signale */
     for (int i = 0; i < CC_VEHICLE_COUNT; i++) {
         CHECK(cc_vehicle_get((cc_vehicle_id_t)i)->signal_count == 0);

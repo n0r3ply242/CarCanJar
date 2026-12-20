@@ -8,6 +8,7 @@
 
 static struct {
     lv_obj_t *l_state, *l_info, *btn, *list;
+    bool failed;
     lv_timer_t *timer;
 } G;
 
@@ -49,10 +50,16 @@ static void update(lv_timer_t *t)
         cc_button_set(G.btn, CC_ICON_STOP, "Aufzeichnung stoppen", true);
     } else {
         lv_label_set_text(G.l_state, sd.mounted ? CC_ICON_SD "  SD-Karte bereit" : CC_ICON_SD "  Keine SD-Karte eingebunden");
-        if (sd.mounted) {
+        if (G.failed) {
+            lv_label_set_text(G.l_info, "Start fehlgeschlagen. Karte und Speicher prüfen.");
+        } else if (sd.mounted) {
             cc_format_bytes(a, sizeof(a), sd.free_bytes);
             cc_format_bytes(b, sizeof(b), sd.total_bytes);
+#ifdef ESP_PLATFORM
+            lv_label_set_text_fmt(G.l_info, "%s  |  %s frei\n%s", *cc_folder_name() ? cc_folder_name() : "Bitte FIN eingeben", a, cc_report_status());
+#else
             lv_label_set_text_fmt(G.l_info, "Frei %s von %s  \xE2\x80\xA2  Format: SavvyCAN GVRET-CSV", a, b);
+#endif
         } else {
             lv_label_set_text(G.l_info, "FAT32-formatierte Karte einlegen und in Einstellungen \xE2\x80\xBA SD-Karte neu einbinden. Es wird nie automatisch formatiert.");
         }
@@ -69,7 +76,17 @@ static void rec_cb(lv_event_t *e)
         cc_hal_log_stop();
         refresh_files();
     } else {
-        cc_hal_log_start();
+#ifdef ESP_PLATFORM
+        if (!*cc_folder_name()) {
+            cc_ui_show(CC_PAGE_FIN);
+            return;
+        }
+#endif
+        G.failed = !cc_hal_log_start();
+        if (G.failed) {
+            lv_label_set_text(G.l_info, "Start fehlgeschlagen. Karte und Speicher prüfen.");
+            return;
+        }
     }
     update(NULL);
 }
@@ -82,6 +99,7 @@ static void refresh_cb(lv_event_t *e)
 
 void page_logger_create(lv_obj_t *c)
 {
+    G.failed = false;
     lv_obj_t *card = cc_card(c, 776, 100);
     lv_obj_set_pos(card, 12, 10);
     G.l_state = cc_label(card, &cc_font_18, CC_COL_TEXT, "");
@@ -94,7 +112,7 @@ void page_logger_create(lv_obj_t *c)
     lv_obj_set_width(G.btn, 270);
     lv_obj_align(G.btn, LV_ALIGN_RIGHT_MID, 0, 0);
 
-    lv_obj_t *lh = cc_label(c, &cc_font_18, CC_COL_TEXT, CC_ICON_LIST "  Aufzeichnungen (/carcanjar)");
+    lv_obj_t *lh = cc_label(c, &cc_font_18, CC_COL_TEXT, CC_ICON_LIST "  Aufzeichnungen");
     lv_obj_set_pos(lh, 14, 122);
     lv_obj_t *rb = cc_button(c, CC_ICON_RESET, "Aktualisieren", false, refresh_cb, NULL);
     lv_obj_set_size(rb, 190, 44);
@@ -117,12 +135,18 @@ void page_logger_create(lv_obj_t *c)
     lv_obj_set_style_pad_all(col, 0, 0);
     lv_obj_set_style_pad_row(col, 6, 0);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+#ifdef ESP_PLATFORM
+    cc_button(col, CC_ICON_CAR, "FIN / Ordner", false, extra_open, (void *)CC_PAGE_FIN);
+    cc_button(col, CC_ICON_SD, "SD durchsuchen", false, files_begin, NULL);
+    cc_notice(col, CC_ICON_INFO, "Beim Stoppen wird der TXT-Bericht zur CSV gespeichert.", false);
+#else
     cc_feature_row(col, CC_ICON_SNIFFER, "CAN-Rohdaten", CC_FEAT_OK, NULL);
     cc_feature_row(col, CC_ICON_EXPORT, "SavvyCAN-CSV", CC_FEAT_OK, NULL);
     cc_feature_row(col, CC_ICON_CHART, "Messwerte (CSV)", CC_FEAT_PLANNED, NULL);
     cc_feature_row(col, CC_ICON_USB, "USB-Übertragung", CC_FEAT_PLANNED, NULL);
     cc_feature_row(col, CC_ICON_WIFI, "WLAN-Übertragung", CC_FEAT_PLANNED, NULL);
 
+#endif
     refresh_files();
     update(NULL);
     G.timer = lv_timer_create(update, 500, NULL);

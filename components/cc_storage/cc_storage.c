@@ -17,12 +17,19 @@
 #include "freertos/semphr.h"
 
 static const char *TAG = "cc_storage";
-#define LOG_DIR       TOCA_SD_MOUNT_POINT "/carcanjar"
+#include "cc_version.h"
+#include <errno.h>
+#include <fcntl.h>
+static char folder[32], directory[48], report[96];
+#define LOG_DIR directory
+const char *cc_folder_name(void) { return folder; }
+const char *cc_report_status(void) { return report; }
 #define WRITE_BUF     (32 * 1024)
 #define BATCH         128
 
 static SemaphoreHandle_t s_lock;
 static TaskHandle_t s_task;
+static SemaphoreHandle_t s_done;
 static volatile bool s_active, s_stop;
 static FILE *s_f;
 static char s_path[96], s_marker_path[96];
@@ -34,21 +41,23 @@ esp_err_t cc_storage_init(void)
 {
     if (!s_lock) {
         s_lock = xSemaphoreCreateMutex();
+        s_done = xSemaphoreCreateBinary();
     }
     esp_err_t err = toca_bsp_sd_mount(NULL);
-    if (err == ESP_OK) {
-        mkdir(LOG_DIR, 0775);
-    }
+
     return err;
 }
 
 bool cc_storage_remount(void)
 {
-    if (s_active) {
-        return true;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = s_active;
+    if (!s_active) {
+        toca_bsp_sd_unmount();
+        ok = cc_storage_init() == ESP_OK;
     }
-    toca_bsp_sd_unmount();
-    return cc_storage_init() == ESP_OK;
+    xSemaphoreGive(s_lock);
+    return ok;
 }
 
 void cc_storage_get_info(cc_sd_info_t *out)
@@ -67,17 +76,45 @@ void cc_storage_get_info(cc_sd_info_t *out)
     }
 }
 
+
+bool cc_folder_reset(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = !s_active;
+    if (ok) folder[0] = directory[0] = report[0] = 0;
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
+bool cc_folder_select(cc_vehicle_id_t id, const char *vin)
+{
+    char name[32], path[48];
+    if (!cc_vehicle_folder(id, vin, name)) return false;
+    snprintf(path, sizeof(path), TOCA_SD_MOUNT_POINT "/%s", name);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    struct stat st;
+    bool ok = !s_active && toca_bsp_sd_card() &&
+              (mkdir(path, 0775) == 0 || (errno == EEXIST && !stat(path, &st) && S_ISDIR(st.st_mode)));
+    if (ok) {
+        strcpy(folder, name);
+        strcpy(directory, path);
+        report[0] = 0;
+    }
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
 static int next_index(void)
 {
     int max = 0;
-    DIR *d = opendir(LOG_DIR);
+    DIR *d = folder[0] ? opendir(LOG_DIR) : NULL;
     if (!d) {
-        return 1;
+        return -1;
     }
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         int n;
-        if (sscanf(e->d_name, "can_%4d.csv", &n) == 1 && n > max && !strstr(e->d_name, "marker")) {
+        if (sscanf(e->d_name, "can_%8d", &n) == 1 && n > max) {
             max = n;
         }
     }
@@ -104,7 +141,7 @@ static void logger_task(void *arg)
                 s_dropped++;
             }
         }
-        s_dropped = s_reader.lost;
+        /* Reader losses are added separately when displaying totals. */
         int64_t now = esp_timer_get_time();
         if (now - last_flush > 2000000) {
             fflush(s_f);
@@ -116,7 +153,7 @@ static void logger_task(void *arg)
         }
     }
     free(batch);
-    s_task = NULL;
+    xSemaphoreGive(s_done);
     vTaskDelete(NULL);
 }
 
@@ -125,16 +162,26 @@ bool cc_logger_start(void)
     if (s_active) {
         return true;
     }
-    if (!toca_bsp_sd_card()) {
+    if (!s_done || !toca_bsp_sd_card()) {
         ESP_LOGW(TAG, "Keine SD-Karte – Aufzeichnung nicht möglich");
         return false;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    mkdir(LOG_DIR, 0775);
+    if (s_active || !folder[0] || (mkdir(directory, 0775) && errno != EEXIST)) {
+        xSemaphoreGive(s_lock);
+        return false;
+    }
     int idx = next_index();
-    snprintf(s_path, sizeof(s_path), LOG_DIR "/can_%04d.csv", idx);
-    snprintf(s_marker_path, sizeof(s_marker_path), LOG_DIR "/can_%04d_marker.csv", idx);
-    s_f = fopen(s_path, "w");
+    if (idx < 1 || idx > 99999999) {
+        xSemaphoreGive(s_lock);
+        return false;
+    }
+    report[0] = 0;
+    snprintf(s_path, sizeof(s_path), "%s/can_%04d.csv", directory, idx);
+    snprintf(s_marker_path, sizeof(s_marker_path), "%s/can_%04d_marker.csv", directory, idx);
+    int fd = open(s_path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    s_f = fd < 0 ? NULL : fdopen(fd, "w");
+    if (!s_f && fd >= 0) close(fd);
     if (!s_f) {
         xSemaphoreGive(s_lock);
         ESP_LOGE(TAG, "Datei %s kann nicht angelegt werden", s_path);
@@ -150,7 +197,13 @@ bool cc_logger_start(void)
     cc_can_reader_attach(&s_reader);
     s_stop = false;
     s_active = true;
-    xTaskCreatePinnedToCore(logger_task, "can_log", 6144, NULL, 5, &s_task, 0);
+    if (xTaskCreatePinnedToCore(logger_task, "can_log", 6144, NULL, 5, &s_task, 0) != pdPASS) {
+        s_active = false;
+        fclose(s_f);
+        s_f = NULL;
+        xSemaphoreGive(s_lock);
+        return false;
+    }
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "Aufzeichnung gestartet: %s", s_path);
     return true;
@@ -161,14 +214,38 @@ void cc_logger_stop(void)
     if (!s_active) {
         return;
     }
-    s_stop = true;
-    for (int i = 0; i < 100 && s_task; i++) {
-        vTaskDelay(pdMS_TO_TICKS(10));
-    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    fflush(s_f);
-    fsync(fileno(s_f));
-    fclose(s_f);
+    if (!s_active) {
+        xSemaphoreGive(s_lock);
+        return;
+    }
+    s_stop = true;
+    xSemaphoreTake(s_done, portMAX_DELAY);
+    bool saved = !ferror(s_f) && !fflush(s_f) && !fsync(fileno(s_f));
+    if (fclose(s_f)) saved = false;
+    char txt[96];
+    strcpy(txt, s_path);
+    strcpy(strrchr(txt, '.'), ".txt");
+    int fd = open(txt, O_WRONLY | O_CREAT | O_EXCL, 0666);
+    FILE *f = fd < 0 ? NULL : fdopen(fd, "w");
+    if (!f && fd >= 0) close(fd);
+    bool ok = false;
+    if (f) {
+        const char *sep = strchr(folder, '_');
+        int len = (int)(sep - folder);
+        ok = fprintf(f, "CarCanJar " CC_FW_VERSION " | Passiver CAN-Test\r\n"
+                     "Baureihe: %.*s\r\nFIN: %s\r\nDatei: %s\r\n"
+                     "Dauer: %lld s\r\nFrames: %llu\r\nVerluste: %lu\r\nMarker: %lu\r\nCSV: %s\r\n"
+                     "Fehlersuche (Suchlinks, keine Diagnose):\r\n"
+                     "https://www.google.com/search?q=%.*s+CAN+Bus+Fehlersuche\r\n"
+                     "https://www.google.com/search?q=%.*s+OBD+Fehlercodes\r\n",
+                     len, folder, sep+1, strrchr(s_path,'/')+1,
+                     (long long)((esp_timer_get_time()-s_t0_us)/1000000),
+                     (unsigned long long)s_frames, (unsigned long)(s_dropped+s_reader.lost),
+                     (unsigned long)s_markers, saved ? "OK" : "Schreibfehler", len, folder, len, folder) > 0;
+        if (fclose(f)) ok = false;
+    }
+    strcpy(report, !saved ? "CSV-Schreibfehler" : ok ? "TXT gespeichert" : "TXT-Schreibfehler");
     s_f = NULL;
     s_active = false;
     xSemaphoreGive(s_lock);
@@ -183,7 +260,7 @@ void cc_logger_get_status(cc_log_status_t *out)
     out->bytes = s_bytes;
     out->frames = s_frames;
     out->markers = s_markers;
-    out->dropped = s_dropped;
+    out->dropped = s_dropped + s_reader.lost;
     if (s_active) {
         out->duration_s = (uint32_t)(((uint64_t)esp_timer_get_time() - s_t0_us) / 1000000ull);
     }
@@ -209,7 +286,7 @@ bool cc_logger_marker(const char *label)
 
 int cc_logger_list(char names[][32], uint64_t *sizes, int max)
 {
-    DIR *d = opendir(LOG_DIR);
+    DIR *d = folder[0] ? opendir(LOG_DIR) : NULL;
     if (!d) {
         return 0;
     }
@@ -219,7 +296,7 @@ int cc_logger_list(char names[][32], uint64_t *sizes, int max)
     while ((e = readdir(d)) != NULL && n < max) {
         if (e->d_name[0] == '.') continue;
         strlcpy(names[n], e->d_name, 32);
-        snprintf(p, sizeof(p), LOG_DIR "/%s", e->d_name);
+        snprintf(p, sizeof(p), "%s/%s", directory, e->d_name);
         struct stat st;
         sizes[n] = (stat(p, &st) == 0) ? (uint64_t)st.st_size : 0;
         n++;
