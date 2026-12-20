@@ -55,7 +55,7 @@ jobs:
           sudo cp build/carcanjar_v${V}_merged.bin build/carcanjar.bin \
                   build/bootloader/bootloader.bin build/partition_table/partition-table.bin \
                   build/flash_args dist/
-          sudo cp docs/FLASHING.md dist/FLASHING.md
+          sudo cp docs/FLASHING.md docs/W251.md tools/ToCa-Export.html dist/
           sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum *.bin > SHA256SUMS.txt)
           ls -la dist

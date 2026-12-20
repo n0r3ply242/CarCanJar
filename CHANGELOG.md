@@ -3,6 +3,21 @@
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.3.0]
+- W251: bestätigte OBD-II-Abfrage 03, 07, 0A, FIN, MIL und Standbild 0.
+- Acht interne TXT-Berichte mit Prüfsumme, über USB am PC exportierbar. Neue Partitionstabelle erfordert vollständiges Image.
+- Hardware- und Fahrzeugprüfung ausstehend.
+
+## [0.2.0]
+- Fahrzeugauswahl beim Start, Zurück im Menü. Laufende Aufzeichnung vor Wechsel stoppen.
+- WLAN (2,4 GHz, WPA2) mit separatem IP- und Internetstatus.
+- FAT32-Dateibrowser, FIN-Ordner, CSV, Marker und TXT-Testbericht mit Suchlinks.
+- Vor der ersten Aufnahme nach jedem Profilwechsel oder Neustart FIN am Display bestätigen, auch für USB-Aufnahmen.
+
+## [0.1.1]
+### Behoben
+- ToCa: RGB-Callback in IRAM und Task-Handle in internem DRAM. Verhindert den Registrierungsfehler ESP_ERR_INVALID_ARG beim Displaystart. Hardwaretest ausstehend.
 ### Hinzugefügt
 - GitHub Actions `firmware.yml`: Host-Tests + Firmware-Build (ESP-IDF v5.5.7) bei jedem Push/PR; bei Tag `v*` automatisches Pre-release mit BIN-Dateien und SHA256.
 - Flash-Anleitung inkl. Windows: `docs/FLASHING.md`.

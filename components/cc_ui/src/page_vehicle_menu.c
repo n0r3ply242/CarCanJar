@@ -51,7 +51,7 @@ void page_vehicle_create(lv_obj_t *c)
     }
     lv_obj_t *n = cc_notice(c, CC_ICON_INFO,
         "Das Profil legt Startbitrate, bekannte Signale und Diagnosemöglichkeiten fest. "
-        "Fahrzeugspezifische Signale sind erst nach Verifikation hinterlegt. CAN läuft immer im Listen-only-Modus.",
+        "Fahrzeugspezifische Signale sind erst nach Verifikation hinterlegt. W251: aktive Anfragen nur nach Bestätigung.",
         false);
     lv_obj_set_width(n, 768);
     lv_obj_set_pos(n, 16, 330);

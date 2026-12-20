@@ -1,5 +1,5 @@
 # cc_core: plattformunabhängige Logik (Firmware + PC-Simulator)
-set(CC_CORE_SRCS src/cc_sniffer.c src/cc_savvycan.c src/cc_vehicle.c src/cc_lab.c)
+set(CC_CORE_SRCS src/cc_sniffer.c src/cc_savvycan.c src/cc_vehicle.c src/cc_lab.c src/obd.c)
 if(ESP_PLATFORM)
     idf_component_register(SRCS ${CC_CORE_SRCS} INCLUDE_DIRS include)
 else()
