@@ -43,11 +43,99 @@ void cc_hal_get_sysinfo(cc_sysinfo_t *o)
     snprintf(o->lvgl_version, sizeof(o->lvgl_version), "%d.%d.%d", lv_version_major(), lv_version_minor(), lv_version_patch());
 }
 
-bool cc_hal_get_time(int *h, int *m, int *s, int *d, int *mo, int *y)
+#include "driver/i2c.h"
+#include "toca_pins.h"
+#include "esp_sntp.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <stdlib.h>
+#include <time.h>
+#include <sys/time.h>
+#include <stdatomic.h>
+
+static atomic_int source;
+static const char *sources[]={"unbekannt","RTC","SNTP"};
+static TaskHandle_t rtc_task;
+static int decimal(uint8_t v)
 {
-    /* RTC PCF85063A noch nicht eingebunden -> keine gültige Uhrzeit (V0.2) */
-    (void)h; (void)m; (void)s; (void)d; (void)mo; (void)y;
-    return false;
+    return (v&15)>9 || v>0x99 ? -1 : (v>>4)*10+(v&15);
+}
+static uint8_t bcd(int v) { return (v/10)*16+v%10; }
+static bool rtc_read(uint8_t data[11])
+{
+    uint8_t reg=0;
+    return i2c_master_write_read_device(TOCA_I2C_PORT,0x51,&reg,1,data,11,pdMS_TO_TICKS(100))==ESP_OK;
+}
+static time_t rtc_decode(uint8_t d[11])
+{
+    if ((d[0]&0x22) || (d[4]&128)) return 0;
+    struct tm tm={.tm_year=100+decimal(d[10]),.tm_mon=decimal(d[9])-1,.tm_mday=decimal(d[7]),
+                  .tm_hour=decimal(d[6]),.tm_min=decimal(d[5]),.tm_sec=decimal(d[4])};
+    if (tm.tm_year<124 || tm.tm_mon<0 || tm.tm_mday<1 || tm.tm_hour<0 || tm.tm_min<0 || tm.tm_sec<0) return 0;
+    struct tm original=tm;
+    time_t t=mktime(&tm);
+    if (t<=0 || tm.tm_year!=original.tm_year || tm.tm_mon!=original.tm_mon || tm.tm_mday!=original.tm_mday ||
+        tm.tm_hour!=original.tm_hour || tm.tm_min!=original.tm_min || tm.tm_sec!=original.tm_sec) return 0;
+    return t;
+}
+
+static void rtc_update(void *arg)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        uint8_t old[11],check[11];
+        time_t now=time(NULL);
+        struct tm u;
+        if (!gmtime_r(&now,&u) || u.tm_year<124 || u.tm_year>199 ||
+            !rtc_read(old) || (old[0]&0x22)) continue;
+        uint8_t data[]={4,bcd(u.tm_sec),bcd(u.tm_min),bcd(u.tm_hour),bcd(u.tm_mday),
+                        bcd(u.tm_wday),bcd(u.tm_mon+1),bcd(u.tm_year-100)};
+        if (i2c_master_write_to_device(TOCA_I2C_PORT,0x51,data,sizeof data,pdMS_TO_TICKS(100))!=ESP_OK ||
+            !rtc_read(check) || memcmp(check+4,data+1,7))
+            ESP_LOGW("rtc","RTC-Schreiben nicht bestätigt");
+    }
+}
+static void synced(struct timeval *tv)
+{
+    if (tv->tv_sec<1704067200) return;
+    source=2;
+    if (rtc_task) xTaskNotifyGive(rtc_task);
+}
+void cc_clock_init(void)
+{
+    uint8_t data[11];
+    setenv("TZ","UTC0",1);
+    tzset();
+    if (rtc_read(data)) {
+        struct timeval tv={.tv_sec=rtc_decode(data)};
+        if (tv.tv_sec && !settimeofday(&tv,NULL)) source=1;
+    }
+    setenv("TZ","CET-1CEST,M3.5.0/2,M10.5.0/3",1);
+    tzset();
+    xTaskCreate(rtc_update,"rtc",4096,NULL,2,&rtc_task);
+}
+void cc_clock_online(void)
+{
+    if (esp_sntp_enabled()) esp_sntp_stop();
+    esp_sntp_setoperatingmode(ESP_SNTP_OPMODE_POLL);
+    esp_sntp_setservername(0,"pool.ntp.org");
+    esp_sntp_set_time_sync_notification_cb(synced);
+    esp_sntp_init();
+}
+bool cc_hal_get_time(int *h,int *m,int *s,int *d,int *mo,int *y)
+{
+    time_t now=time(NULL);
+    struct tm t;
+    if (!source || !localtime_r(&now,&t)) return false;
+    *h=t.tm_hour; *m=t.tm_min; *s=t.tm_sec; *d=t.tm_mday; *mo=t.tm_mon+1; *y=t.tm_year+1900;
+    return true;
+}
+void cc_time_text(char *dst,size_t cap)
+{
+    int h,m,s,d,mo,y;
+    if (cc_hal_get_time(&h,&m,&s,&d,&mo,&y))
+        snprintf(dst,cap,"%02d.%02d.%04d %02d:%02d:%02d (%s, Berlin)",d,mo,y,h,m,s,sources[source]);
+    else snprintf(dst,cap,"--.--.---- --:-- (Quelle unbekannt)");
 }
 
 void cc_hal_settings_load(cc_settings_t *s)

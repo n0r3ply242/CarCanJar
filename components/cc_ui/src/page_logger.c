@@ -19,13 +19,13 @@ static void refresh_files(void)
     lv_obj_clean(G.list);
     int n = cc_hal_log_list(names, sizes, MAX_FILES);
     if (n <= 0) {
-        cc_label(G.list, &cc_font_14, CC_COL_TEXT2, "Keine Aufzeichnungen vorhanden.");
+        cc_label(G.list, &cc_font_24, CC_COL_TEXT2, "Keine Aufzeichnungen vorhanden.");
         return;
     }
     char sz[24];
     for (int i = 0; i < n; i++) {
         cc_format_bytes(sz, sizeof(sz), sizes[i]);
-        lv_obj_t *l = cc_label(G.list, &cc_font_18, CC_COL_TEXT, "");
+        lv_obj_t *l = cc_label(G.list, &cc_body, CC_COL_TEXT, "");
         lv_label_set_text_fmt(l, CC_ICON_FILE "  %s   #A3A3A3 %s#", names[i], sz);
         lv_label_set_recolor(l, true);
     }
@@ -101,26 +101,26 @@ void page_logger_create(lv_obj_t *c)
 {
     G.failed = false;
     lv_obj_t *card = cc_card(c, 776, 100);
-    lv_obj_set_pos(card, 12, 10);
-    G.l_state = cc_label(card, &cc_font_18, CC_COL_TEXT, "");
+    (void)card;
+    G.l_state = cc_label(card, &cc_body, CC_COL_TEXT, "");
     lv_label_set_recolor(G.l_state, true);
-    G.l_info = cc_label(card, &cc_font_14, CC_COL_TEXT2, "");
-    lv_obj_set_width(G.l_info, 470);
+    G.l_info = cc_label(card, &cc_font_24, CC_COL_TEXT2, "");
+    lv_obj_set_width(G.l_info,lv_pct(100));
     lv_label_set_long_mode(G.l_info, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_align(G.l_info, LV_ALIGN_TOP_LEFT, 0, 30);
+    (void)G.l_info;
     G.btn = cc_button(card, CC_ICON_REC, "Aufzeichnung starten", false, rec_cb, NULL);
-    lv_obj_set_width(G.btn, 270);
-    lv_obj_align(G.btn, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_width(G.btn,lv_pct(100));
+    (void)G.btn;
 
-    lv_obj_t *lh = cc_label(c, &cc_font_18, CC_COL_TEXT, CC_ICON_LIST "  Aufzeichnungen");
-    lv_obj_set_pos(lh, 14, 122);
+    lv_obj_t *lh = cc_label(c, &cc_body, CC_COL_TEXT, CC_ICON_LIST "  Aufzeichnungen");
+    (void)lh;
     lv_obj_t *rb = cc_button(c, CC_ICON_RESET, "Aktualisieren", false, refresh_cb, NULL);
-    lv_obj_set_size(rb, 190, 44);
-    lv_obj_set_pos(rb, 322, 114);
+    lv_obj_set_size(rb,lv_pct(100),LV_SIZE_CONTENT);
+    (void)rb;
 
     G.list = lv_obj_create(c);
-    lv_obj_set_size(G.list, 500, 236);
-    lv_obj_set_pos(G.list, 12, 168);
+    lv_obj_set_size(G.list,lv_pct(100),LV_SIZE_CONTENT);
+    (void)G.list;
     lv_obj_set_style_bg_color(G.list, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(G.list, CC_COL_BORDER, 0);
     lv_obj_set_style_radius(G.list, 10, 0);
@@ -128,8 +128,8 @@ void page_logger_create(lv_obj_t *c)
     lv_obj_set_style_pad_row(G.list, 8, 0);
 
     lv_obj_t *col = lv_obj_create(c);
-    lv_obj_set_size(col, 268, 300);
-    lv_obj_set_pos(col, 520, 116);
+    lv_obj_set_size(col,lv_pct(100),LV_SIZE_CONTENT);
+    (void)col;
     lv_obj_set_style_bg_opa(col, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(col, 0, 0);
     lv_obj_set_style_pad_all(col, 0, 0);

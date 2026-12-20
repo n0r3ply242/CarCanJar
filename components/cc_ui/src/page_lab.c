@@ -44,7 +44,7 @@ static void show_results(void)
                 }
             }
         }
-        lv_obj_t *l = cc_label(L.list, &cc_font_18, CC_COL_TEXT, b);
+        lv_obj_t *l = cc_label(L.list, &cc_body, CC_COL_TEXT, b);
         lv_obj_set_width(l, lv_pct(100));
     }
 }
@@ -96,28 +96,28 @@ void page_lab_create(lv_obj_t *c)
     }
     L.st = LAB_IDLE;
     lv_obj_t *card = cc_card(c, 776, 96);
-    lv_obj_set_pos(card, 12, 10);
-    L.l_step = cc_label(card, &cc_font_18, CC_COL_TEXT,
+    (void)card;
+    L.l_step = cc_label(card, &cc_body, CC_COL_TEXT,
         "Gezielte Ereignisanalyse: 1. Referenz ohne Ereignis, 2. Aufnahme mit Ereignis, 3. automatische Differenz.");
-    lv_obj_set_width(L.l_step, 490);
+    lv_obj_set_width(L.l_step,lv_pct(100));
     lv_label_set_long_mode(L.l_step, LV_LABEL_LONG_MODE_WRAP);
     L.btn = cc_button(card, CC_ICON_PLAY, "Referenz starten", true, step_cb, NULL);
-    lv_obj_set_width(L.btn, 240);
-    lv_obj_align(L.btn, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_width(L.btn,lv_pct(100));
+    (void)L.btn;
 
     L.list = lv_obj_create(c);
-    lv_obj_set_size(L.list, 446, 290);
-    lv_obj_set_pos(L.list, 12, 116);
+    lv_obj_set_size(L.list,lv_pct(100),LV_SIZE_CONTENT);
+    (void)L.list;
     lv_obj_set_style_bg_color(L.list, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(L.list, CC_COL_BORDER, 0);
     lv_obj_set_style_radius(L.list, 10, 0);
     lv_obj_set_flex_flow(L.list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(L.list, 6, 0);
-    cc_label(L.list, &cc_font_14, CC_COL_TEXT2, "Ergebnisse erscheinen hier (ID, Byte, Referenz \xE2\x86\x92 Ereignis).");
+    cc_label(L.list, &cc_font_24, CC_COL_TEXT2, "Ergebnisse erscheinen hier (ID, Byte, Referenz \xE2\x86\x92 Ereignis).");
 
     lv_obj_t *col = lv_obj_create(c);
-    lv_obj_set_size(col, 334, 290);
-    lv_obj_set_pos(col, 466, 116);
+    lv_obj_set_size(col,lv_pct(100),LV_SIZE_CONTENT);
+    (void)col;
     lv_obj_set_style_bg_opa(col, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(col, 0, 0);
     lv_obj_set_style_pad_all(col, 0, 0);

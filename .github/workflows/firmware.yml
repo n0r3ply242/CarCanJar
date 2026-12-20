@@ -24,6 +24,14 @@ jobs:
           cmake -B build-sim -S simulator
           cmake --build build-sim -j --target carcanjar_tests
           ctest --test-dir build-sim --output-on-failure
+          cmake --build build-sim -j 3 --target carcanjar_sim
+          mkdir -p portrait
+          timeout 90 ./build-sim/carcanjar_sim --screenshots portrait
+          test "$(ls portrait/*.ppm | wc -l)" -ge 11
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portrait
+          path: portrait/
 
   firmware:
     runs-on: ubuntu-latest
@@ -55,7 +63,7 @@ jobs:
           sudo cp build/carcanjar_v${V}_merged.bin build/carcanjar.bin \
                   build/bootloader/bootloader.bin build/partition_table/partition-table.bin \
                   build/flash_args dist/
-          sudo cp docs/FLASHING.md docs/W251.md tools/ToCa-Export.html dist/
+          sudo cp docs/FLASHING.md docs/W251.md docs/V0.4.0-*.md docs/THIRD_PARTY.md CHANGELOG.md tools/ToCa-Export.html dist/
           sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum *.bin > SHA256SUMS.txt)
           ls -la dist

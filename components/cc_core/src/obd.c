@@ -1,4 +1,8 @@
 #include "obd.h"
+#include "cc_diag.h"
+#ifdef ESP_PLATFORM
+#include "cc_hal.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -151,6 +155,21 @@ size_t obd_text(const obd_scan *scan, char *out, size_t cap)
         }
     }
     line(&w,"CarCanJar " CC_FW_VERSION " | Profil W251 | OBD-II CAN 11 Bit 500 kbit/s\r\n");
+    char stamp[88]="--.--.---- --:-- (Quelle unbekannt)";
+#ifdef ESP_PLATFORM
+    cc_time_text(stamp,sizeof stamp);
+#endif
+    line(&w,"Berichtszeit: %s\r\n",stamp);
+    line(&w,"Steuergeräte-Karte (OBD-Antworten):\r\n");
+    for (unsigned i=0;i<8;i++) {
+        bool verified=false;
+        for (unsigned q=0;q<scan->attempted && q<QUERIES;q++) {
+            const obd_reply *r=&scan->replies[q][i];
+            if (obd_valid(r,q) || r->nrc) verified=true;
+        }
+        if (verified) line(&w,"0x%03X | Funktion unbekannt\r\n",0x7e8+i);
+    }
+    line(&w,"Kilometerstände: unbekannt\r\nCodier-Snapshots: nicht verfügbar\r\n");
     if (scan->fault) line(&w,"ABBRUCH / TEILERGEBNIS: %s\r\n",scan->fault);
     if (!stored) line(&w,"Keine gültige Antwort auf Modus 03. Fehlerstatus unbekannt!\r\n");
     line(&w,"Modus 03: %u gültige Antworten | %u Code-Einträge über alle Statusgruppen\r\n",stored,total);
@@ -163,8 +182,12 @@ size_t obd_text(const obd_scan *scan, char *out, size_t cap)
             const uint8_t *p=r->bytes;
             line(&w,"%s [%02X]: ",names[q],queries[q][1]);
             if (!obd_valid(r,q)) {
-                if (r->nrc) line(&w,"Negativantwort NRC %02X\r\n",r->nrc);
-                else line(&w,"%s\r\n",(r->need || r->bad) ? "unvollständig/ungültig" : "keine Antwort");
+                if (r->nrc) line(&w,"Negativantwort NRC %02X (%s)\r\n",r->nrc,diag_reason(r->nrc));
+                else if (r->need || r->bad) {
+                    line(&w,"unvollständig/ungültig (%u/%u Bytes)",r->used,r->need);
+                    for (unsigned j=0;j<r->used && j<32;j++) line(&w," %02X",p[j]);
+                    line(&w,"\r\n");
+                } else line(&w,"keine Antwort\r\n");
                 continue;
             }
             if (q <= PERMANENT) {
