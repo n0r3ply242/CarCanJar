@@ -78,3 +78,15 @@ lv_obj_t *cc_notice(lv_obj_t *parent, const char *icon, const char *text, bool a
 lv_obj_t *cc_scroll_col(lv_obj_t *parent);
 void cc_format_bytes(char *buf, size_t len, uint64_t bytes);
 void cc_format_thousands(char *buf, size_t len, uint64_t v);
+
+#ifdef ESP_PLATFORM
+#include "cc_storage.h"
+const char *wifi_status(void);
+void page_wifi(lv_obj_t *c);
+void page_fin(lv_obj_t *c);
+void page_files(lv_obj_t *c);
+void extra_open(lv_event_t *e);
+void wifi_off(void);
+bool wifi_join(const char *, const char *);
+void files_begin(lv_event_t *e);
+#endif

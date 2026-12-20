@@ -115,6 +115,9 @@ static void update(lv_timer_t *t)
 void page_settings_create(lv_obj_t *c)
 {
     lv_obj_t *col = cc_scroll_col(c);
+#ifdef ESP_PLATFORM
+    cc_button(col, CC_ICON_WIFI, "WLAN einrichten", false, extra_open, (void *)CC_PAGE_WIFI);
+#endif
     lv_obj_t *r;
 
     r = setting_row(col, CC_ICON_CAR, "Fahrzeugprofil", g_cc.vehicle ? g_cc.vehicle->title : "nicht gewählt");
@@ -148,7 +151,6 @@ void page_settings_create(lv_obj_t *c)
     r = setting_row(col, CC_ICON_BUG, "Debug-Ausgaben", "Ausführliche Protokollausgabe auf USB.");
     add_switch(r, g_cc.settings.debug_log, dbg_cb);
 
-    cc_feature_row(col, CC_ICON_WIFI, "WLAN", CC_FEAT_PLANNED, "Datenübertragung und Updates – folgt in einer späteren Version.");
     cc_feature_row(col, CC_ICON_CALENDAR, "Datum und Uhrzeit", CC_FEAT_PLANNED, "RTC PCF85063A auf der Platine – Treiber folgt in V0.2.");
 
     r = setting_row(col, CC_ICON_MEMORY, "System- und Speicherinformationen", NULL);

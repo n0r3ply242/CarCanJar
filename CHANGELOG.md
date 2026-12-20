@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unveröffentlicht]
 
+## [0.2.0]
+- Fahrzeugauswahl beim Start, Zurück im Menü. Laufende Aufzeichnung vor Wechsel stoppen.
+- WLAN (2,4 GHz, WPA2) mit separatem IP- und Internetstatus.
+- FAT32-Dateibrowser, FIN-Ordner, CSV, Marker und TXT-Testbericht mit Suchlinks.
+- Vor der ersten Aufnahme nach jedem Profilwechsel oder Neustart FIN am Display bestätigen, auch für USB-Aufnahmen.
+
 ## [0.1.1]
 ### Behoben
 - ToCa: RGB-Callback in IRAM und Task-Handle in internem DRAM. Verhindert den Registrierungsfehler ESP_ERR_INVALID_ARG beim Displaystart. Hardwaretest ausstehend.

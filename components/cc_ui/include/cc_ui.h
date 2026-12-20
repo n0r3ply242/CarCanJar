@@ -23,6 +23,9 @@ typedef enum {
     CC_PAGE_SERVICE,
     CC_PAGE_SETTINGS,
     CC_PAGE_LAB,
+#ifdef ESP_PLATFORM
+    CC_PAGE_WIFI, CC_PAGE_FIN, CC_PAGE_FILES,
+#endif
     CC_PAGE_COUNT
 } cc_page_t;
 

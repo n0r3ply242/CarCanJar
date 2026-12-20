@@ -3,7 +3,9 @@
 Eigenständiges Fahrzeugdiagnose- und CAN-Analysesystem für Mercedes-Fahrzeuge (W639, W251) und Universal-OBD2
 auf dem **Waveshare ESP32-S3-Touch-LCD-4.3B(-BOX)** (Codename **ToCa**).
 
-> Status: **V0.1.0** – Grundsystem. CAN ausschließlich **passiv (Listen-only)**. Keine Sendefunktion in der Firmware.
+> **V0.2.0 – Testversion** · [WLAN, FIN und SD-Karte](docs/TOCA.md)
+
+> Basis: **V0.1.0** – Grundsystem. CAN ausschließlich **passiv (Listen-only)**. Keine Sendefunktion in der Firmware.
 
 ![Hauptmenü](docs/screenshots/02_hauptmenue.png)
 

@@ -61,3 +61,23 @@ const cc_vehicle_profile_t *cc_vehicle_by_key(const char *key)
     }
     return NULL;
 }
+
+#include <ctype.h>
+bool cc_vehicle_folder(cc_vehicle_id_t id, const char *vin, char out[32])
+{
+    const cc_vehicle_profile_t *v = cc_vehicle_get(id);
+    if (!v || !vin || strlen(vin) != 17 || strlen(v->key) > 13) return false;
+    size_t i = 0;
+    for (; v->key[i]; i++) {
+        if (!isalnum((unsigned char)v->key[i])) return false;
+        out[i] = toupper((unsigned char)v->key[i]);
+    }
+    out[i++] = '_';
+    for (; *vin; vin++) {
+        int c = toupper((unsigned char)*vin);
+        if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) || strchr("IOQ", c)) return false;
+        out[i++] = (char)c;
+    }
+    out[i] = 0;
+    return true;
+}
