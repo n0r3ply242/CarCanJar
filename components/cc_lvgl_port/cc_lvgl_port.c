@@ -1,6 +1,7 @@
 #include "cc_lvgl_port.h"
 #include "esp_lcd_panel_rgb.h"
 #include "esp_timer.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,10 +17,11 @@ static const char *TAG = "cc_lvgl";
 #define LVGL_TASK_CORE      1      /* CAN läuft auf Core 0 */
 
 static SemaphoreHandle_t s_lock;
-static TaskHandle_t s_task;
+static DRAM_ATTR TaskHandle_t s_task;
 static esp_lcd_touch_handle_t s_touch;
 
-static bool on_fb_complete(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *ed, void *ctx)
+/* RGB-ISR: nur interner RAM und FreeRTOS-FromISR-API. */
+static bool IRAM_ATTR on_fb_complete(esp_lcd_panel_handle_t panel, const esp_lcd_rgb_panel_event_data_t *ed, void *ctx)
 {
     (void)panel; (void)ed; (void)ctx;
     BaseType_t yield = pdFALSE;
@@ -122,7 +124,7 @@ esp_err_t cc_lvgl_port_init(esp_lcd_panel_handle_t panel, esp_lcd_touch_handle_t
     esp_lcd_rgb_panel_event_callbacks_t cbs = {
         .on_frame_buf_complete = on_fb_complete,
     };
-    err = esp_lcd_rgb_panel_register_event_callbacks(panel, &cbs, disp);
+    err = esp_lcd_rgb_panel_register_event_callbacks(panel, &cbs, NULL);
     if (err != ESP_OK) {
         return err;
     }
