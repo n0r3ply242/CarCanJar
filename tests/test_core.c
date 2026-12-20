@@ -9,6 +9,8 @@
 #include "cc_lab.h"
 #include "cc_vehicle.h"
 #include "obd.h"
+#include "portrait.h"
+#include "cc_diag.h"
 
 static int s_fail;
 #define CHECK(c) do { if (!(c)) { printf("FEHLER %s:%d: %s\n", __FILE__, __LINE__, #c); s_fail++; } } while (0)
@@ -77,6 +79,24 @@ static void obd_tests(void)
 int main(void)
 {
     obd_tests();
+    for (int x=0;x<480;x++) for (int y=0;y<800;y++) {
+        int i=portrait_index(x,y);
+        CHECK(i>=0 && i<384000 && portrait_x(i/800)==x && portrait_y(i%800)==y);
+    }
+    char status[256];
+    diag_status_text(12,status,sizeof status);
+    CHECK(strstr(status,"Ausstehend") && strstr(status,"Bestätigt"));
+    CHECK(!strcmp(diag_reason(0x11),"Dienst nicht unterstützt"));
+    CHECK(!strcmp(diag_reason(0xfe),"Unbekannt"));
+    static obd_scan map;
+    map.attempted=1;
+    static char summary[4096];
+    for (int i=0;i<4;i++) obd_feed(&map.replies[0][i],0,(uint8_t[]){2,0x43,0},3);
+    obd_feed(&map.replies[0][5],0,(uint8_t[]){2,0x45,0},3);
+    CHECK(obd_text(&map,summary,sizeof summary)>0);
+    CHECK(strstr(summary,"0x7E8 |") && strstr(summary,"0x7E9 |") && strstr(summary,"0x7EA |") && strstr(summary,"0x7EB |"));
+    CHECK(!strstr(summary,"0x7ED") && strstr(summary,"Quelle unbekannt"));
+
     /* SavvyCAN-Zeile: exakt wie SavvyCAN nativeCSVRow (8 Datenspalten, abschließendes Komma) */
     char row[CC_SAVVYCAN_ROW_MAX];
     cc_frame_t f = { .ts_us = 123456, .id = 0x7E8, .dlc = 3, .flags = 0, .data = { 0x03, 0x41, 0x0C } };

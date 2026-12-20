@@ -1,3 +1,9 @@
+# CarCanJar 0.4.0 · Testversion
+
+480 × 800, WLAN-Profile, RTC und Netzwerkzeit. W251 mit bestätigter OBD-Leseabfrage. Keine Steuergeräte-Schreibfunktionen. [Abnahme und offene Phasen](docs/V0.4.0-TEST.md) · [Flashen](docs/FLASHING.md)
+
+## Bisherige Versionen
+
 # CarCanJar
 
 Eigenständiges Fahrzeugdiagnose- und CAN-Analysesystem für Mercedes-Fahrzeuge (W639, W251) und Universal-OBD2

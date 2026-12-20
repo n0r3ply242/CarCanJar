@@ -15,7 +15,7 @@
 #define CC_COL_ACCENT_DK lv_color_hex(0x7F1D1D)
 #define CC_COL_TEXT      lv_color_hex(0xFFFFFF)
 #define CC_COL_TEXT2     lv_color_hex(0xA3A3A3)
-#define CC_COL_MUTED     lv_color_hex(0x6B6B6B)
+#define CC_COL_MUTED     lv_color_hex(0xBBBBBB)
 #define CC_COL_OK        lv_color_hex(0x22C55E)  /* Grün nur für Statuspunkte */
 #define CC_COL_WARN      lv_color_hex(0xF59E0B)  /* Bernstein für Hinweise */
 
@@ -26,8 +26,9 @@ LV_FONT_DECLARE(cc_font_32)
 LV_FONT_DECLARE(cc_font_48)
 LV_FONT_DECLARE(cc_icons_44)
 
-#define CC_HEADER_H 64
-#define CC_CONTENT_H (480 - CC_HEADER_H)
+#define CC_HEADER_H 128
+extern lv_font_t cc_body;
+#define CC_CONTENT_H (800 - CC_HEADER_H)
 
 /* Gemeinsamer Zustand */
 typedef struct {
@@ -89,4 +90,15 @@ void extra_open(lv_event_t *e);
 void wifi_off(void);
 bool wifi_join(const char *, const char *);
 void files_begin(lv_event_t *e);
+#endif
+
+#ifdef ESP_PLATFORM
+void wifi_restore(void);
+void wifi_close_page(void);
+const char *wifi_known(unsigned i);
+bool wifi_recall(unsigned i);
+bool wifi_forget(unsigned i);
+bool wifi_search(void);
+int wifi_collect(void);
+const char *wifi_found(unsigned i,int *db);
 #endif

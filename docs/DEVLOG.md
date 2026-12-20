@@ -1,3 +1,9 @@
+# ToCa 0.4.0
+
+Hochformat, Zeit, WLAN, bessere OBD-Auswertung und Simulatorlauf. Umfang und ausstehende Hardwaretests siehe Abnahme.
+
+[Abnahme](V0.4.0-TEST.md)
+
 # Entwicklungsprotokoll
 
 ## 2026-12-17 – V0.1.0

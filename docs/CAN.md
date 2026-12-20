@@ -1,3 +1,9 @@
+# ToCa 0.4.0
+
+Classic CAN bleibt im Startzustand passiv. Nur die bestätigte W251-OBD-Leseabfrage ist aktiv. Die Antwortkarte weist unbekannte Funktionen ausdrücklich aus.
+
+[Abnahme](V0.4.0-TEST.md)
+
 # CAN in CarCanJar
 
 ## Grundsatz

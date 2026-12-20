@@ -1,3 +1,9 @@
+# ToCa 0.4.0
+
+Vorher Berichte sichern. Ohne Fahrzeug carcanjar_v0.4.0_merged.bin bei 0x0 flashen. Kein Erase all. Einstellungen können durch das vollständige Image verloren gehen. Partitionen und USB-Export unverändert.
+
+[Abnahme](V0.4.0-TEST.md)
+
 # Firmware flashen
 
 ## Dateien im Release

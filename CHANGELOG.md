@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unveröffentlicht]
 
+## [0.4.0] – Testversion
+- P0, P9 · Basis dokumentiert, AGENTS.md aus CLAUDE.md abgeleitet, Gerätetest, Flashanleitung, Abhängigkeiten, Dokumentation und CI-Artefakte aktualisiert.
+- P1 · Software-Hochformat und inverse Touchabbildung, größere Schriften und Tasten, Flex-Navigation und Umbruch, Seiten und Tastaturen umgebaut. Headless-Simulator mit Portrait-Bildern und Test aller Displaypunkte.
+- P2 · PCF85063A mit Gültigkeitsprüfung, RTC-Rücklesen, SNTP bei erneutem Internetzugang, Berliner Zeit und Zeitquelle im OBD-Bericht.
+- P3 · WLAN-Suche mit RSSI, vier lokale NVS-Profile mit Rückleseprüfung, Auswahltasten, Neuverbindung und Vergessen.
+- P4, P8 · cc_diag mit deutschen NRC-Texten und DTC-Statusdecoder, Antwortkarte und Rohdaten im Bericht. Direkter Einstieg vom Dashboard. Unbekannte Werte bleiben unbekannt. Tests für vier simulierte Antworten und Fremddaten.
+- P5 bis P7 · Keine geschützten Schreibzugriffe oder SRS-Routinen. Fehlende Kilometer- und Codierdaten im Bericht gekennzeichnet.
+
+
 ## [0.3.0]
 - W251: bestätigte OBD-II-Abfrage 03, 07, 0A, FIN, MIL und Standbild 0.
 - Acht interne TXT-Berichte mit Prüfsumme, über USB am PC exportierbar. Neue Partitionstabelle erfordert vollständiges Image.

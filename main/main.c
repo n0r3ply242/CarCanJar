@@ -36,6 +36,7 @@ void app_main(void)
     ESP_ERROR_CHECK(cc_can_init());
     ESP_ERROR_CHECK(toca_bsp_i2c_init());
 
+    cc_clock_init();
     esp_lcd_panel_handle_t panel = NULL;
     esp_lcd_touch_handle_t touch = NULL;
     ESP_ERROR_CHECK(toca_bsp_lcd_init(2, &panel));
