@@ -4,6 +4,12 @@
  */
 #include "cc_ui_priv.h"
 #include <stdio.h>
+#ifdef ESP_PLATFORM
+#include "diagnosis.h"
+void scan_destroy(void);
+#else
+#define scan_destroy NULL
+#endif
 
 cc_ui_state_t g_cc;
 
@@ -16,7 +22,7 @@ static const cc_page_desc_t s_pages[CC_PAGE_COUNT] = {
     [CC_PAGE_VEHICLE]   = { "Fahrzeug auswählen", "Profil für Diagnose und CAN", CC_ICON_CAR, CC_PAGE_MENU, page_vehicle_create, NULL },
     [CC_PAGE_MENU]      = { NULL, NULL, NULL, CC_PAGE_VEHICLE, page_menu_create, NULL },
     [CC_PAGE_DASHBOARD] = { "Dashboard", "Live-Fahrzeugdaten", CC_ICON_DASHBOARD, CC_PAGE_MENU, page_dashboard_create, NULL },
-    [CC_PAGE_DTC]       = { "Fehlersuche", "Fehlerspeicher, Details und Diagnose", CC_ICON_DTC, CC_PAGE_MENU, page_dtc_create, NULL },
+    [CC_PAGE_DTC]       = { "Fehlersuche", "Fehlerspeicher, Details und Diagnose", CC_ICON_DTC, CC_PAGE_MENU, page_dtc_create, scan_destroy },
     [CC_PAGE_ECU]       = { "Steuergeräte", "Erkennung und Identifikation", CC_ICON_ECU, CC_PAGE_MENU, page_ecu_create, NULL },
     [CC_PAGE_CONTROL]   = { "Steuerung", "Stellgliedtests (gesperrt)", CC_ICON_CONTROL, CC_PAGE_MENU, page_control_create, NULL },
     [CC_PAGE_SNIFFER]   = { "CAN-Sniffer", "Passiver CAN-Live-Mitschnitt", CC_ICON_SNIFFER, CC_PAGE_MENU, page_sniffer_create, page_sniffer_destroy },
@@ -134,7 +140,10 @@ static void header_update(lv_timer_t *t)
     cc_can_stats_t st;
     cc_hal_can_get_stats(&st);
     lv_obj_t *lbl = lv_obj_get_child(s_hdr_can, 1);
-    if (st.running) {
+    if (!st.listen_only) {
+        lv_label_set_text(lbl,"OBD aktiv");
+        lv_obj_set_style_bg_color(s_hdr_can_dot,CC_COL_WARN,0);
+    } else if (st.running) {
         lv_label_set_text_fmt(lbl, "CAN %luk  #DC2626 " CC_ICON_SHIELD "#", (unsigned long)(st.bitrate / 1000));
         lv_obj_set_style_bg_color(s_hdr_can_dot, st.frames_per_s ? CC_COL_OK : CC_COL_WARN, 0);
     } else {
@@ -157,6 +166,9 @@ static void header_update(lv_timer_t *t)
 
 void cc_ui_show(cc_page_t page)
 {
+#ifdef ESP_PLATFORM
+    if (diag_busy()) return;
+#endif
     if (page >= CC_PAGE_COUNT) {
         return;
     }

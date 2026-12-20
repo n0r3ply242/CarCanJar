@@ -7,8 +7,8 @@
  *   Leser (Logger, USB-Stream, Anzeige) lesen unabhängig aus dem Ringpuffer.
  *   Ein langsamer Leser verliert Frames (gezählt), blockiert aber NIE den Empfang.
  *
- * Diese Komponente enthält absichtlich KEINE Sendefunktion. Der Controller läuft im
- * TWAI_MODE_LISTEN_ONLY: er sendet weder Daten noch ACK noch Error-Frames.
+ * Standardbetrieb passiv. Die W251-Lesesitzung ist separat gekapselt.
+ * Keine frei konfigurierbare Sendeschnittstelle.
  */
 #pragma once
 #include <stdbool.h>

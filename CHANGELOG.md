@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unveröffentlicht]
 
+## [0.3.0]
+- W251: bestätigte OBD-II-Abfrage 03, 07, 0A, FIN, MIL und Standbild 0.
+- Acht interne TXT-Berichte mit Prüfsumme, über USB am PC exportierbar. Neue Partitionstabelle erfordert vollständiges Image.
+- Hardware- und Fahrzeugprüfung ausstehend.
+
 ## [0.2.0]
 - Fahrzeugauswahl beim Start, Zurück im Menü. Laufende Aufzeichnung vor Wechsel stoppen.
 - WLAN (2,4 GHz, WPA2) mit separatem IP- und Internetstatus.

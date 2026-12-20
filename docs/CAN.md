@@ -2,8 +2,8 @@
 
 ## Grundsatz
 - TWAI-Controller des ESP32-S3, Transceiver TJA1051T/3, Pins TX 15 / RX 16 ([HARDWARE.md](HARDWARE.md)).
-- **Immer `TWAI_MODE_LISTEN_ONLY`** (fest im Code, `components/cc_can/cc_can.c`). Der Controller sendet weder ACK noch Error-Frames.
-- `tx_queue_len = 0`, es existiert **keine Sende-API** (`cc_hal.h` bietet nur Lese-Funktionen).
+- Ab V0.3.0 startet CAN passiv. Die einzige Ausnahme ist die explizit bestätigte W251-OBD-Leseabfrage, siehe [W251](W251.md).
+- Keine freie Sende-API. Aktive Sitzung mit Single-Shot, festen Leseanfragen und ISO-TP-Flusskontrolle.
 - KI-Funktionen dürfen nie CAN-Befehle ausführen.
 - Quelle Treiber: ESP-IDF TWAI (legacy `driver/twai.h`), https://docs.espressif.com/projects/esp-idf/en/v5.5.2/esp32s3/api-reference/peripherals/twai.html
 

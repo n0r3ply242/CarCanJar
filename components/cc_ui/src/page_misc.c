@@ -37,6 +37,7 @@ void page_dashboard_create(lv_obj_t *c)
     cc_feature_row(r, CC_ICON_SETTINGS, "Instrumente konfig.", CC_FEAT_PLANNED, NULL);
 }
 
+#ifndef ESP_PLATFORM
 void page_dtc_create(lv_obj_t *c)
 {
     lv_obj_t *r;
@@ -57,6 +58,7 @@ void page_dtc_create(lv_obj_t *c)
     cc_feature_row(r, CC_ICON_QR, "QR-Codes", CC_FEAT_PLANNED, NULL);
 }
 
+#endif
 void page_ecu_create(lv_obj_t *c)
 {
     lv_obj_t *l = cc_scroll_col(c);

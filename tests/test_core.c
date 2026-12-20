@@ -8,6 +8,7 @@
 #include "cc_sniffer.h"
 #include "cc_lab.h"
 #include "cc_vehicle.h"
+#include "obd.h"
 
 static int s_fail;
 #define CHECK(c) do { if (!(c)) { printf("FEHLER %s:%d: %s\n", __FILE__, __LINE__, #c); s_fail++; } } while (0)
@@ -15,8 +16,67 @@ static int s_fail;
 static cc_sniffer_table_t T;
 static cc_sniff_entry_t A[CC_SNIFFER_MAX_IDS], B[CC_SNIFFER_MAX_IDS];
 
+static void obd_tests(void)
+{
+    static obd_scan s;
+    static char txt[1048576];
+    uint8_t d[8];
+    const unsigned services[]={3,7,10,9,1,2,2,2,2};
+    for (unsigned q=0;q<QUERIES;q++) {
+        CHECK(obd_request(q,d) && d[1]==services[q]);
+        CHECK(d[0]<=3 && d[3]==0);
+    }
+    CHECK(!obd_request(QUERIES,d));
+    CHECK(obd_text(&s,txt,sizeof txt) && strstr(txt,"unbekannt"));
+    obd_reply *r=&s.replies[STORED][0];
+    CHECK(obd_feed(r,STORED,(uint8_t[]){16,8,67,3,3,1,0xC1,0},8));
+    CHECK(!obd_valid(r,STORED));
+    obd_feed(r,STORED,(uint8_t[]){0x21,0x02,0x99},3);
+    CHECK(obd_valid(r,STORED));
+    s.attempted=QUERIES;
+    r=&s.replies[PENDING][1];
+    obd_feed(r,PENDING,(uint8_t[]){2,0x47,0},3);
+    CHECK(obd_valid(r,PENDING));
+    r=&s.replies[PERMANENT][1];
+    obd_feed(r,PERMANENT,(uint8_t[]){3,0x7f,10,0x11},4);
+    CHECK(!obd_valid(r,PERMANENT) && r->nrc==17);
+    r=&s.replies[VIN][0];
+    CHECK(obd_feed(r,VIN,(uint8_t[]){16,20,0x49,2,1,'W','D','C'},8));
+    obd_feed(r,VIN,(uint8_t[]){33,'2','5','1','1','2','3','4'},8);
+    obd_feed(r,VIN,(uint8_t[]){34,'5','6','7','8','9','0','1'},8);
+    CHECK(obd_valid(r,VIN));
+    r=&s.replies[RPM][0];
+    obd_feed(r,RPM,(uint8_t[]){5,66,12,0,0x0f,0xa0},6);
+    CHECK(obd_text(&s,txt,sizeof txt)>0);
+    CHECK(strstr(txt,"P0301") && strstr(txt,"U0100") && strstr(txt,"P0299"));
+    CHECK(strstr(txt,"WDC25112345678901") && strstr(txt,"1000 U/min"));
+    CHECK(strstr(txt,"0x7E9") && strstr(txt,"NRC 11"));
+    CHECK(!obd_text(&s,txt,24));
+    obd_reply bad={0};
+    CHECK(obd_feed(&bad,STORED,(uint8_t[]){16,8,67,3,3,1,3,2},8));
+    obd_feed(&bad,STORED,(uint8_t[]){34,3,3},3);
+    CHECK(bad.bad && !obd_valid(&bad,STORED));
+    bad=(obd_reply){0};
+    CHECK(!obd_feed(&bad,STORED,(uint8_t[]){16,255,67,3,3,1,3,2},8));
+    CHECK(!obd_valid(&bad,STORED));
+    memset(&s,0,sizeof s);
+    s.attempted=3;
+    for (unsigned q=0;q<3;q++) for (unsigned i=0;i<8;i++) {
+        r=&s.replies[q][i];
+        uint8_t first[]={18,0,64+services[q],255,0,0x87,0,0x87};
+        CHECK(obd_feed(r,q,first,8));
+        for (unsigned k=0;k<73;k++) {
+            uint8_t cf[8]={32+((k+1)%16)};
+            for (unsigned j=1;j<8;j++) cf[j]=(7*k+j)%2 ? 0 : 0x87;
+            obd_feed(r,q,cf,8);
+        }
+        CHECK(obd_valid(r,q));
+    }
+    CHECK(obd_text(&s,txt,sizeof(txt)-128)>0 && strstr(txt,"6120 Code"));
+}
 int main(void)
 {
+    obd_tests();
     /* SavvyCAN-Zeile: exakt wie SavvyCAN nativeCSVRow (8 Datenspalten, abschließendes Komma) */
     char row[CC_SAVVYCAN_ROW_MAX];
     cc_frame_t f = { .ts_us = 123456, .id = 0x7E8, .dlc = 3, .flags = 0, .data = { 0x03, 0x41, 0x0C } };
