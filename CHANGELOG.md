@@ -3,6 +3,10 @@
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
+
+## [0.1.1]
+### Behoben
+- ToCa: RGB-Callback in IRAM und Task-Handle in internem DRAM. Verhindert den Registrierungsfehler ESP_ERR_INVALID_ARG beim Displaystart. Hardwaretest ausstehend.
 ### Hinzugefügt
 - GitHub Actions `firmware.yml`: Host-Tests + Firmware-Build (ESP-IDF v5.5.7) bei jedem Push/PR; bei Tag `v*` automatisches Pre-release mit BIN-Dateien und SHA256.
 - Flash-Anleitung inkl. Windows: `docs/FLASHING.md`.
