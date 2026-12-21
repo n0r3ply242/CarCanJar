@@ -440,7 +440,7 @@ static void diag_worker(void *arg) {
     s->complete=!s->aborted&&!s->fault;
     view_step(4,restore,NULL);
     bool stored=save_checkpoint(s);
-    taskENTER_CRITICAL(&view_mux);view.elapsed_ms=s->duration_ms;taskEXIT_CRITICAL(&view_mux);
+    taskENTER_CRITICAL(&view_mux);view.failure=cancelled?"Abgebrochen":s->fault;view.elapsed_ms=s->duration_ms;taskEXIT_CRITICAL(&view_mux);
     if(stored&&s->complete)view_count(NULL);
     if(watched)esp_task_wdt_delete(NULL);
     watched=false;progress=MB_RATES+2;

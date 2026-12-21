@@ -125,7 +125,7 @@ static void check(lv_timer_t *t)
         scan_view_update(&v);
         if(v.phase==2||v.phase==3)
             lv_label_set_text_fmt(info,"%s · %s",v.decision==RATE_MANUAL?"Manuell":"Automatisch",
-                v.no_obd?"Kein OBD auf PID 00":v.tx==0x7df||v.tx==0x18db33f1?"OBD-Anfrage":"Diagnose läuft");
+                v.no_obd?"PID 00 ohne Antwort":v.tx==0x7df||v.tx==0x18db33f1?"OBD-Anfrage":"Diagnose läuft");
         return;
     }
     lv_timer_delete(t);
@@ -135,8 +135,9 @@ static void check(lv_timer_t *t)
     diag_view v;diag_snapshot(&v);
     static const char *const result[]={"","Kein Busverkehr","Zu wenig Daten","Bitrate nicht eindeutig","CAN-Messfehler","Bitrate ungeeignet","Automatisch erkannt","Manuell bestätigt","Nur Empfang"};
     if(v.decision<sizeof(result)/sizeof(*result)){
-        if(v.decision==RATE_AUTO||v.decision==RATE_MANUAL)
-            lv_label_set_text_fmt(large,"%u kbit/s",(unsigned)v.rate/1000);
+        if(v.failure)lv_label_set_text(large,v.failure);
+        else if(v.decision==RATE_AUTO||v.decision==RATE_MANUAL)
+            lv_label_set_text_fmt(large,"%s · %u kbit/s",result[v.decision],(unsigned)v.rate/1000);
         else lv_label_set_text(large,result[v.decision]);
         lv_obj_set_style_text_font(large,&cc_font_24,0);
         lv_obj_remove_flag(large,LV_OBJ_FLAG_HIDDEN);

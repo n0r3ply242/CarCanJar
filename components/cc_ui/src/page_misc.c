@@ -19,8 +19,8 @@ void sim_scan_mode(unsigned mode){sim_mode=mode;}
 void page_dtc_create(lv_obj_t *c) {
     if(sim_mode==2){scan_prompt(c,NULL,NULL);return;}
     scan_view_create(c);
-    diag_view v={.phase=2,.protocol=1,.rate=500000,.extended=true,.tx=0x18da10f1,.rx=0x18daf110,.done=560,.total=940,.elapsed_ms=384000,.remaining_ms=256000,.frames=123,.live_ext=true,.live_id=0x18daf110,.dlc=8,.bytes={3,0x7f,0x22,0x31},.positive=18,.negative=23,.timeouts=450,.skipped=69};
-    if(sim_mode==1)v=(diag_view){.phase=1,.window=2,.valid=121,.ids=8,.rate=500000,.total=926,.done=9,.frames=121,.live_id=0x123,.dlc=2,.bytes={1,2}};
+    diag_view v={.phase=2,.protocol=1,.rate=500000,.extended=true,.tx=0x18da10f1,.rx=0x18daf110,.done=560,.total=926,.elapsed_ms=384000,.remaining_ms=256000,.frames=123,.live_ext=true,.live_id=0x18daf110,.dlc=8,.bytes={3,0x7f,0x22,0x31},.positive=18,.negative=23,.timeouts=450,.skipped=69};
+    if(sim_mode==1)v=(diag_view){.phase=1,.window=2,.valid=121,.ids=8,.rate=500000,.total=926,.elapsed_ms=22500,.remaining_ms=1163500,.done=9,.frames=121,.live_id=0x123,.dlc=2,.bytes={1,2}};
     scan_view_update(&v);
     cc_label(c,&cc_font_24,CC_COL_TEXT,"SIM · Beispieldaten");
     lv_obj_t *b=cc_button(c,NULL,"Scan abbrechen",true,NULL,NULL);lv_obj_add_state(b,LV_STATE_DISABLED);

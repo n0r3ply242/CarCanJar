@@ -1,5 +1,6 @@
 /* Fahrzeugauswahl und Hauptmenü (3x3) – Gestaltung nach Designreferenz */
 #include "cc_ui_priv.h"
+#include "cc_version.h"
 
 /* ---------------- Fahrzeugauswahl ---------------- */
 static void vehicle_click(lv_event_t *e)
@@ -15,7 +16,7 @@ void page_vehicle_create(lv_obj_t *c)
         cc_button(card,v->icon,"Universal Mercedes",g_cc.settings.vehicle==i,vehicle_click,(void *)(intptr_t)i);
         cc_label(card,&cc_font_24,CC_COL_TEXT2,"CAN / OBD-II");
     }
-    cc_notice(c,NULL,"T1.0.0: Universal-Flächenscan, lesend.",false);
+    cc_notice(c,NULL,CC_FW_VERSION ": Universal-Flächenscan, lesend.",false);
 }
 
 /* ---------------- Hauptmenü ---------------- */
