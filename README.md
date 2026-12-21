@@ -1,4 +1,10 @@
-# CarCanJar 0.4.0 · Testversion
+# CarCanJar T1.0.0 · Testlinie
+
+[Versionierung](docs/VERSIONING.md) · [Scanablauf](docs/SCAN_PROCEDURE.md) · [Datenquellen](docs/CAN_DATABASE.md) · [Teststatus](docs/T1.0.0-TEST.md)
+
+Core V0.4.0 (Hochformat). Nur Universal, Sniffer und Einstellungen sichtbar. Noch keine Fahrzeugabnahme.
+
+## V0.4.0 · bisheriger Stand
 
 480 × 800, WLAN-Profile, RTC und Netzwerkzeit. W251 mit bestätigter OBD-Leseabfrage. Keine Steuergeräte-Schreibfunktionen. [Abnahme und offene Phasen](docs/V0.4.0-TEST.md) · [Flashen](docs/FLASHING.md)
 

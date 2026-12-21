@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung:
 
 ## [Unveröffentlicht]
 
+## [T1.0.0] – Testlinie
+- Core auf V0.4.0 festgelegt, Universal-Scanner mit passiven Bitratenfenstern, begrenzten OBD-Leseabfragen und referenzbasiertem ID-Vergleich.
+- JSON-Berichte mit Prüfsumme, Zwischenständen, explizitem Löschen und USB-Export ohne SD.
+- Keine UDS/KWP-Aktivabfragen ohne verifizierte Ziele. Keine M-Freigabe.
+
 ## [0.4.0] – Testversion
 - P0, P9 · Basis dokumentiert, AGENTS.md aus CLAUDE.md abgeleitet, Gerätetest, Flashanleitung, Abhängigkeiten, Dokumentation und CI-Artefakte aktualisiert.
 - P1 · Software-Hochformat und inverse Touchabbildung, größere Schriften und Tasten, Flex-Navigation und Umbruch, Seiten und Tastaturen umgebaut. Headless-Simulator mit Portrait-Bildern und Test aller Displaypunkte.

@@ -23,7 +23,7 @@ static void obd_tests(void)
     static obd_scan s;
     static char txt[1048576];
     uint8_t d[8];
-    const unsigned services[]={3,7,10,9,1,2,2,2,2};
+    const unsigned services[]={3,7,10,9,1,2,2,2,2,1,1,1,1,1,1};
     for (unsigned q=0;q<QUERIES;q++) {
         CHECK(obd_request(q,d) && d[1]==services[q]);
         CHECK(d[0]<=3 && d[3]==0);

@@ -150,7 +150,7 @@ esp_err_t cc_console_start(void)
     if (err != ESP_OK) return err;
     esp_console_register_help_command();
     const esp_console_cmd_t cmds[] = {
-        { .command = "reports", .help = "Interne TXT-Berichte: reports [Nummer]", .func = cmd_reports },
+        { .command = "reports", .help = "Interne Scanberichte: reports [Nummer]", .func = cmd_reports },
         { .command = "info", .help = "Firmware- und Systeminfo", .func = cmd_info },
         { .command = "can", .help = "CAN-Status und Statistik", .func = cmd_can },
         { .command = "can_start", .help = "CAN starten (Listen-only): can_start <bit/s>", .func = cmd_can_start },

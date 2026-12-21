@@ -1,3 +1,7 @@
+# T1.0.0 / M1.0.0
+
+T1.0.0: Universal-Flächenscan, JSON-Export und praktische Fahrzeugtests. UDS/KWP2000 erst mit nachgewiesenen Diagnoseadresspaaren und Transporten. M1.0.0 erst nach Abnahme per Pull Request. Siehe [Versionierung](docs/VERSIONING.md).
+
 # Roadmap
 
 Grundsatz: erst messen und verstehen (passiv), dann – kontrolliert und freigegeben – aktiv kommunizieren.

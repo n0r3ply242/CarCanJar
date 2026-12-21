@@ -19,7 +19,7 @@ static const cc_page_desc_t s_pages[CC_PAGE_COUNT] = {
     [CC_PAGE_VEHICLE]   = { "Fahrzeug auswählen", "Profil für Diagnose und CAN", CC_ICON_CAR, CC_PAGE_MENU, page_vehicle_create, NULL },
     [CC_PAGE_MENU]      = { NULL, NULL, NULL, CC_PAGE_VEHICLE, page_menu_create, NULL },
     [CC_PAGE_DASHBOARD] = { "Dashboard", "Live-Fahrzeugdaten", CC_ICON_DASHBOARD, CC_PAGE_MENU, page_dashboard_create, NULL },
-    [CC_PAGE_DTC]       = { "Fehlersuche", "Fehlerspeicher, Details und Diagnose", CC_ICON_DTC, CC_PAGE_MENU, page_dtc_create, scan_destroy },
+    [CC_PAGE_DTC]       = { "Universal-Flächenscan", "Mercedes / OBD-II", CC_ICON_DTC, CC_PAGE_MENU, page_dtc_create, scan_destroy },
     [CC_PAGE_ECU]       = { "Steuergeräte", "Erkennung und Identifikation", CC_ICON_ECU, CC_PAGE_MENU, page_ecu_create, NULL },
     [CC_PAGE_CONTROL]   = { "Steuerung", "Stellgliedtests (gesperrt)", CC_ICON_CONTROL, CC_PAGE_MENU, page_control_create, NULL },
     [CC_PAGE_SNIFFER]   = { "CAN-Sniffer", "Passiver CAN-Live-Mitschnitt", CC_ICON_SNIFFER, CC_PAGE_MENU, page_sniffer_create, page_sniffer_destroy },
@@ -149,7 +149,7 @@ void cc_ui_init(void)
     lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     cc_hal_settings_load(&g_cc.settings);
-    g_cc.vehicle = (g_cc.settings.vehicle >= 0) ? cc_vehicle_get((cc_vehicle_id_t)g_cc.settings.vehicle) : NULL;
+    g_cc.vehicle = NULL;
 
 #ifdef ESP_PLATFORM
     wifi_restore();

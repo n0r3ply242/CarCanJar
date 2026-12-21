@@ -1,3 +1,7 @@
+# T1.0.0 (Test)
+
+Vor dem Flashen Berichte per USB sichern und Fahrzeug trennen. Nur das erfolgreich gebaute Release-Asset `carcanjar_vT1.0.0_merged.bin` bei 0x0 verwenden. Kein zusätzliches vollständiges Löschen. Fahrzeugtest siehe [Scanablauf](SCAN_PROCEDURE.md).
+
 # ToCa 0.4.0
 
 Vorher Berichte sichern. Ohne Fahrzeug carcanjar_v0.4.0_merged.bin bei 0x0 flashen. Kein Erase all. Einstellungen können durch das vollständige Image verloren gehen. Partitionen und USB-Export unverändert.

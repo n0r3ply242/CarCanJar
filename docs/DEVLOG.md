@@ -30,3 +30,6 @@ Hochformat, Zeit, WLAN, bessere OBD-Auswertung und Simulatorlauf. Umfang und aus
 - Release v0.1.0 als Pre-release (nicht auf Hardware getestet), Komplettimage an 0x0.
 - CI: `.github/workflows/firmware.yml` nutzt Docker-Image `espressif/idf:v5.5.7` über `espressif/esp-idf-ci-action@v1.2.0`. Tag muss zu `CC_FW_VERSION` passen.
 - Neues Release: Version in `cc_version.h` + CHANGELOG erhöhen, mergen, Tag `vX.Y.Z` pushen.
+
+## 2026-12-21 · T1.0.0
+Basis feature/toca-0.4.0; main unverändert. Scan und Berichte getrennt erweitert; Hosttests lokal grün, Fahrzeugtests ausstehend.

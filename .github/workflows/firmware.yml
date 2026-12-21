@@ -5,7 +5,7 @@ name: Firmware
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "T*"]
   pull_request:
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
       - name: Simulator + Host-Tests bauen
         run: |
           cmake -B build-sim -S simulator
-          cmake --build build-sim -j --target carcanjar_tests
+          cmake --build build-sim -j --target carcanjar_tests carcanjar_scan_tests
           ctest --test-dir build-sim --output-on-failure
           cmake --build build-sim -j 3 --target carcanjar_sim
           mkdir -p portrait
@@ -34,6 +34,7 @@ jobs:
           path: portrait/
 
   firmware:
+    needs: host-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
         run: |
           FW=$(sed -n 's/^#define CC_FW_VERSION *"\(.*\)"/\1/p' components/cc_core/include/cc_version.h)
           echo "fw=$FW" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$FW" ]]; then
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$FW" && "$GITHUB_REF_NAME" != "$FW" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME passt nicht zu CC_FW_VERSION $FW (cc_version.h)"; exit 1
           fi
 
@@ -63,7 +64,7 @@ jobs:
           sudo cp build/carcanjar_v${V}_merged.bin build/carcanjar.bin \
                   build/bootloader/bootloader.bin build/partition_table/partition-table.bin \
                   build/flash_args dist/
-          sudo cp docs/FLASHING.md docs/W251.md docs/V0.4.0-*.md docs/THIRD_PARTY.md CHANGELOG.md tools/ToCa-Export.html dist/
+          sudo cp docs/T1.0.0-TEST.md docs/VERSIONING.md docs/SCAN_PROCEDURE.md docs/FLASHING.md docs/W251.md docs/V0.4.0-*.md docs/THIRD_PARTY.md CHANGELOG.md tools/ToCa-Export.html dist/
           sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum *.bin > SHA256SUMS.txt)
           ls -la dist

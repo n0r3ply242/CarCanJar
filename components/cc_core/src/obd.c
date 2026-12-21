@@ -11,7 +11,8 @@
 
 static const uint8_t queries[QUERIES][8] = {
     {1,3}, {1,7}, {1,10}, {2,9,2}, {2,1,1},
-    {3,2,2,0}, {3,2,5,0}, {3,2,12,0}, {3,2,13,0}
+    {3,2,2,0}, {3,2,5,0}, {3,2,12,0}, {3,2,13,0},
+    {2,1,0}, {2,1,0x20}, {2,1,0x40}, {2,1,5}, {2,1,12}, {2,1,13}
 };
 
 bool obd_request(unsigned q, uint8_t d[8])
@@ -80,7 +81,8 @@ bool obd_valid(const obd_reply *r, unsigned q)
         memcpy(vin, p+3, 17);
         return r->used == 20 && p[2] == 1 && cc_vehicle_folder(CC_VEHICLE_W251, vin, folder);
     }
-    if (q == MIL) return r->used == 6;
+    if (q == MIL || (q>=PID00 && q<=PID40)) return r->used == 6;
+    if (q>=LIVE_TEMP) return r->used == (q==LIVE_RPM?4u:3u);
     return r->used == ((q == RPM || q == FREEZE) ? 5u : 4u) && p[2] == 0;
 }
 
@@ -145,7 +147,7 @@ size_t obd_text(const obd_scan *scan, char *out, size_t cap)
 {
     writer w = {out,0,cap};
     unsigned stored=0, total=0, ecu=0;
-    const char *names[] = {"Gespeichert","Ausstehend","Permanent","FIN","MIL","Standbild 0","Kühlmittel","Drehzahl","Tempo"};
+    const char *names[] = {"Gespeichert","Ausstehend","Permanent","FIN","MIL","Standbild 0","Kühlmittel","Drehzahl","Tempo","PID 00","PID 20","PID 40","Live Kühlmittel","Live Drehzahl","Live Tempo"};
     for (int i=0;i<8;i++) {
         if (obd_valid(&scan->replies[STORED][i],STORED)) stored++;
         for (unsigned q=0;q<QUERIES;q++) {
@@ -178,6 +180,7 @@ size_t obd_text(const obd_scan *scan, char *out, size_t cap)
         if (!(ecu & (1u<<i))) continue;
         line(&w,"\r\nAntwort-ID 0x%03X\r\n",0x7e8+i);
         for (unsigned q=0;q<scan->attempted && q<QUERIES;q++) {
+            if (scan->sent_mask && !(scan->sent_mask&(1u<<q))) continue;
             const obd_reply *r=&scan->replies[q][i];
             const uint8_t *p=r->bytes;
             line(&w,"%s [%02X]: ",names[q],queries[q][1]);
@@ -205,7 +208,11 @@ size_t obd_text(const obd_scan *scan, char *out, size_t cap)
                 line(&w,"%s\r\n",p[3]||p[4] ? c : "kein Auslöser");
             } else if (q==TEMP) line(&w,"%d Grad C (Standbild 0)\r\n",p[3]-40);
             else if (q==RPM) line(&w,"%d U/min (Standbild 0)\r\n",(p[3]*256+p[4])/4);
-            else line(&w,"%d km/h (Standbild 0)\r\n",p[3]);
+            else if (q==SPEED) line(&w,"%d km/h (Standbild 0)\r\n",p[3]);
+            else if (q>=PID00 && q<=PID40) line(&w,"%02X%02X%02X%02X\r\n",p[2],p[3],p[4],p[5]);
+            else if (q==LIVE_TEMP) line(&w,"%d Grad C (live)\r\n",p[2]-40);
+            else if (q==LIVE_RPM) line(&w,"%u U/min (live)\r\n",(p[2]*256u+p[3])/4);
+            else if (q==LIVE_SPEED) line(&w,"%u km/h (live)\r\n",p[2]);
         }
     }
     line(&w,"\r\nNur emissionsbezogene OBD-Daten. Keine Vollprüfung von ABS, SRS oder anderen Mercedes-Systemen.\r\n"

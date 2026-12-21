@@ -10,6 +10,8 @@ static lv_timer_t *scan_timer;
 static const char *report;
 static char *archive;
 static unsigned offset, next;
+static bool active, known_w251;
+static unsigned deleting;
 
 static lv_obj_t *button(const char *text, lv_event_cb_t event, bool primary)
 {
@@ -19,7 +21,7 @@ static lv_obj_t *button(const char *text, lv_event_cb_t event, bool primary)
     return b;
 }
 
-static void home(lv_event_t *e) { cc_ui_show(CC_PAGE_DTC); }
+static void home(lv_event_t *e) { (void)e; cc_ui_show(CC_PAGE_DTC); }
 static void stop(lv_event_t *e)
 {
     diag_cancel();
@@ -98,7 +100,7 @@ static void show_report(unsigned id)
 
 static void check(lv_timer_t *t)
 {
-    if (diag_busy()) return;
+    if (diag_busy()) { lv_label_set_text_fmt(info,"Scan: Phase %u/9",diag_progress()); return; }
     lv_timer_delete(t);
     scan_timer=NULL;
     report=diag_result();
@@ -111,43 +113,57 @@ static void start(lv_event_t *e)
     cc_hal_log_get_status(&log);
     cc_can_stats_t can;
     cc_hal_can_get_stats(&can);
-    if (log.active || !can.running || can.bitrate!=500000 || !can.listen_only) {
-        lv_label_set_text(info,"Erst Logger stoppen und passiven CAN mit 500 kbit/s starten.");
+    if (log.active || !can.listen_only) {
+        lv_label_set_text(info,"Erst Logger stoppen. Passiver CAN erforderlich.");
         return;
     }
     scan_timer=lv_timer_create(check,200,NULL);
-    if (!scan_timer || !diag_start()) {
+    if (!scan_timer || !diag_start(active,known_w251)) {
         if (scan_timer) lv_timer_delete(scan_timer);
         scan_timer=NULL;
-        lv_label_set_text(info,"Start nicht möglich. CAN und Speicher prüfen.");
+        lv_label_set_text(info,"Start nicht möglich. CAN prüfen oder gespeicherten Bericht löschen (max. 8).");
         return;
     }
     lv_obj_clean(panel);
     lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
     button("Abbrechen",stop,true);
-    info=cc_label(panel,&cc_body,CC_COL_WARN,"Aktive OBD-Leseabfrage. Bitte warten.");
+    info=cc_label(panel,&cc_body,CC_COL_WARN,"Scan läuft. Bitte warten.");
     (void)info;
     lv_obj_t *note=cc_notice(panel,CC_ICON_INFO,
-        "ToCa liest Fehler und verfügbare Standbilddaten aus. Nach Abschluss wird der Bericht intern gespeichert.",false);
+        "Bitraten passiv prüfen; nur bei Freigabe und belegten Parametern OBD lesen. Zwischenergebnisse intern speichern.",false);
     lv_obj_set_width(note,lv_pct(100));
     (void)note;
 }
 
 static void confirm(lv_event_t *e)
 {
+    uintptr_t mode=(uintptr_t)lv_event_get_user_data(e);
+    active=mode!=0; known_w251=mode==2;
     lv_obj_clean(panel);
     lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
     button("Abbrechen",home,false);
-
-    info=cc_label(panel,&cc_body,CC_COL_WARN,"W251   |   OBD-II über CAN");
-    (void)info;
+    info=cc_label(panel,&cc_body,CC_COL_WARN,active?"Read-only OBD nach Passivscan":"Nur passiv");
     lv_obj_t *note=cc_notice(panel,CC_ICON_SHIELD,
-        "Nur im Stand bei gesichertem Fahrzeug. Zündung ein, Motor aus. Geprüfter Adapter, 11 Bit und 500 kbit/s erforderlich. "
-        "Kein zweiter Tester. Nur lesende Anfragen, kein Löschen und keine Codierung. "
-        "Auch ein erfolgloser Scan belegt einen der acht Speicherplätze.",true);
+        known_w251?"Nur W251 mit bestätigtem 500 kbit/s, 11 Bit. Fahrzeug gesichert, Zündung ein, Motor aus, kein anderer Tester. Bei Stille wird genau diese dokumentierte Konfiguration benutzt. Keine Schreibdienste.":
+        active?"Gesichertes stehendes Fahrzeug, Zündung ein, Motor aus, kein anderer Tester. Aktive OBD-Leseanfragen nur bei belegtem 11-Bit-OBD-Verkehr. Keine Schreibdienste.":
+        "Nur Empfang, kein ACK und keine Sendung. Auch stille Bitraten werden dokumentiert.",true);
     lv_obj_set_width(note,lv_pct(100));
-    (void)note;
-    button("Jetzt auslesen",start,true);
+    button("Bestätigen und starten",start,true);
+}
+static void erase_saved(lv_event_t *e)
+{
+    (void)e;
+    if (diag_delete(deleting)) cc_ui_show(CC_PAGE_DTC);
+    else lv_label_set_text(info,"Löschen fehlgeschlagen.");
+}
+static void ask_delete(lv_event_t *e)
+{
+    deleting=(unsigned)(uintptr_t)lv_event_get_user_data(e);
+    lv_obj_clean(panel);
+    button("Abbrechen",home,false);
+    info=cc_label(panel,&cc_body,CC_COL_WARN,"Bericht dauerhaft löschen?");
+    lv_label_set_text_fmt(info,"Scan #%u dauerhaft löschen?",deleting);
+    button("Ja, löschen",erase_saved,true);
 }
 
 static void open_saved(lv_event_t *e)
@@ -175,28 +191,24 @@ void scan_destroy(void)
 void page_dtc_create(lv_obj_t *c)
 {
     panel=c;
-    if (!g_cc.vehicle || g_cc.vehicle->id!=CC_VEHICLE_W251) {
-        cc_notice(c,CC_ICON_INFO,"Aktive OBD-Lesediagnose ist nur im Profil W251 verfügbar.",false);
-        return;
-    }
-    button("W251 auslesen",confirm,true);
-    info=cc_label(panel,&cc_body,CC_COL_TEXT,"OBD-II   |   Fehlerspeicher und Standbild");
-    (void)info;
+    cc_button(panel,NULL,"Passiver Flächenscan",true,confirm,(void *)0);
+    cc_button(panel,NULL,"OBD nach Passivscan",false,confirm,(void *)1);
+    cc_button(panel,NULL,"W251: 500 kbit/s bestätigt",false,confirm,(void *)2);
+    info=cc_label(panel,&cc_body,CC_COL_TEXT,"Mercedes Universal · JSON intern");
     lv_obj_t *note=cc_notice(panel,CC_ICON_INFO,
-        "Nur abgasrelevante OBD-Daten. Kein ABS- oder Airbag-Scan. Die letzten acht Berichte bleiben ohne SD gespeichert. "
-        "USB-Export am PC über ToCa-Export.html.",false);
+        "Kein Vollscan aller Steuergeräte. UDS/KWP ohne belegte Zieladressen werden nicht gesendet. USB: ToCa-Export.html. Max. 8 Berichte; kein automatisches Überschreiben.",false);
     lv_obj_set_width(note,lv_pct(100));
-    (void)note;
     unsigned ids[8];
     unsigned n=diag_ids(ids);
     lv_obj_t *label=cc_label(panel,&cc_body,CC_COL_TEXT2,n?"Interne Berichte, neuester zuerst":"Noch keine internen Berichte");
-    (void)label;
+    lv_label_set_text_fmt(label,"Interne Berichte: %u/8 belegt",n);
     for (unsigned i=0;i<n;i++) {
         char name[32];
         snprintf(name,sizeof(name),"Scan #%u",ids[i]);
         lv_obj_t *b=cc_button(panel,CC_ICON_FILE,name,false,open_saved,(void *)(uintptr_t)ids[i]);
         lv_obj_set_size(b,lv_pct(100),LV_SIZE_CONTENT);
-    (void)b;
+        (void)b;
+        cc_button(panel,NULL,"Löschen",false,ask_delete,(void *)(uintptr_t)ids[i]);
     }
 }
 #endif

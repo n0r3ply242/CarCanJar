@@ -25,3 +25,6 @@ CarCanJar: Fahrzeugdiagnose/CAN-Analyse auf Waveshare ESP32-S3-Touch-LCD-4.3B(-B
 - Nach Änderungen: `idf.py build` und Simulator/Tests (`docs/DEVELOPMENT.md`).
 - UI-Änderungen mit `carcanjar_sim --screenshots` prüfen und Screenshots in `docs/screenshots/` aktualisieren.
 - CHANGELOG.md und docs/DEVLOG.md pflegen; Versionsnummer in `components/cc_core/include/cc_version.h`.
+
+## M/T ab 1.x
+[Versionierung und Freigabe](docs/VERSIONING.md), [Scanner](docs/SCAN_PROCEDURE.md). T nie automatisch nach M mergen.

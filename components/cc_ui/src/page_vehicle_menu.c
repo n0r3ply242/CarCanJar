@@ -9,13 +9,13 @@ static void vehicle_click(lv_event_t *e)
 
 void page_vehicle_create(lv_obj_t *c)
 {
-    for (int i = 0; i < CC_VEHICLE_COUNT; i++) {
+    for (int i = CC_VEHICLE_OBD2; i < CC_VEHICLE_COUNT; i++) {
         const cc_vehicle_profile_t *v = cc_vehicle_get((cc_vehicle_id_t)i);
         lv_obj_t *card=cc_card(c,0,0);
-        cc_button(card,v->icon,v->title,g_cc.settings.vehicle==i,vehicle_click,(void *)(intptr_t)i);
-        cc_label(card,&cc_font_24,CC_COL_TEXT2,v->subtitle);
+        cc_button(card,v->icon,"Universal Mercedes",g_cc.settings.vehicle==i,vehicle_click,(void *)(intptr_t)i);
+        cc_label(card,&cc_font_24,CC_COL_TEXT2,"CAN / OBD-II");
     }
-    cc_notice(c,NULL,"Rot markiert das letzte Profil. W251 liest OBD-Daten erst nach Bestätigung.",false);
+    cc_notice(c,NULL,"T1.0.0: Universal-Flächenscan, lesend.",false);
 }
 
 /* ---------------- Hauptmenü ---------------- */
@@ -25,15 +25,9 @@ typedef struct {
     cc_page_t page;
 } tile_t;
 
-static const tile_t s_tiles[9] = {
-    { CC_ICON_DASHBOARD, "Dashboard",     CC_PAGE_DASHBOARD },
-    { CC_ICON_DTC,       "Fehlersuche",   CC_PAGE_DTC },
-    { CC_ICON_ECU,       "Steuergeräte",  CC_PAGE_ECU },
-    { CC_ICON_CONTROL,   "Steuerung",     CC_PAGE_CONTROL },
+static const tile_t s_tiles[] = {
+    { CC_ICON_DTC,       "Universal-Flächenscan", CC_PAGE_DTC },
     { CC_ICON_SNIFFER,   "CAN-Sniffer",   CC_PAGE_SNIFFER },
-    { CC_ICON_LOGGER,    "Datenlogger",   CC_PAGE_LOGGER },
-    { CC_ICON_AI,        "KI-Diagnose",   CC_PAGE_AI },
-    { CC_ICON_SERVICE,   "Service",       CC_PAGE_SERVICE },
     { CC_ICON_SETTINGS,  "Einstellungen", CC_PAGE_SETTINGS },
 };
 
@@ -44,7 +38,7 @@ static void tile_click(lv_event_t *e)
 
 void page_menu_create(lv_obj_t *c)
 {
-    for (int i=0;i<9;i++) {
+    for (int i=0;i<(int)(sizeof(s_tiles)/sizeof(s_tiles[0]));i++) {
         const tile_t *t=&s_tiles[i];
         cc_button(c,t->icon,t->name,t->page==CC_PAGE_DTC,tile_click,(void *)(intptr_t)t->page);
     }

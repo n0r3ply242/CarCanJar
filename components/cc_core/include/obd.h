@@ -3,15 +3,19 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum { STORED, PENDING, PERMANENT, VIN, MIL, FREEZE, TEMP, RPM, SPEED, QUERIES };
+enum { STORED, PENDING, PERMANENT, VIN, MIL, FREEZE, TEMP, RPM, SPEED, PID00, PID20, PID40, LIVE_TEMP, LIVE_RPM, LIVE_SPEED, QUERIES };
 typedef struct {
     uint8_t bytes[512], seq, nrc;
     unsigned used, need;
+    uint32_t first_ms;
+    uint8_t last_frame[8], last_dlc;
+    bool seen;
     bool bad, pending;
 } obd_reply;
 typedef struct {
     obd_reply replies[QUERIES][8];
     unsigned attempted;
+    uint32_t sent_mask;
     const char *fault;
 } obd_scan;
 bool obd_request(unsigned q, uint8_t data[8]);
