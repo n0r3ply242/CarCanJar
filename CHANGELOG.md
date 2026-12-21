@@ -1,3 +1,10 @@
+## [T1.0.2]
+
+- Gemeinsame Bitratenauswahl für Firmware und Tests. T1.0.1 nutzte bereits eine separate, weniger strenge Erkennung ohne OBD-Voraussetzung.
+- Zwei passive Fenster je Bitrate, manuelle Auswahl nur bei fehlerfreier Stille. Keine zweite Diagnosehardware erforderlich.
+- Zeitpause, Entscheidungsgrund und Fensterstatistik. App-Update für Windows ab unveränderter T1.0.1 mit lokaler Sicherung.
+- Hardware- und Fahrzeugtest stehen aus.
+
 ## [T1.0.1]
 
 - Mercedes Universal XXL: 11-/29-Bit OBD, UDS- und KWP-Leseproben über ISO-TP.

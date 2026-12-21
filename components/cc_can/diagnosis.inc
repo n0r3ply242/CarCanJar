@@ -8,6 +8,10 @@
 static atomic_flag owner = ATOMIC_FLAG_INIT;
 static atomic_bool scanning;
 static atomic_bool cancelled;
+static atomic_uint choice;
+void diag_choose_rate(uint32_t rate) {
+    if(rate==250000||rate==500000||rate==0)atomic_store(&choice,rate);
+}
 static atomic_uint progress;
 static atomic_bool transport_fault;
 static portMUX_TYPE view_mux=portMUX_INITIALIZER_UNLOCKED;
@@ -21,11 +25,13 @@ static bool alive(void) {
 uint32_t diag_estimate(bool active,unsigned *requests) {
     unsigned n=active?10+2*xxl_ref_count+768:0;
     if(requests)*requests=n+(active?XXL_DETAIL_COUNT:0);
-    return 7*XXL_PASSIVE_MS+XXL_SETUP_MS+XXL_SAVE_MS*(10+(n+XXL_BATCH-1)/XXL_BATCH)+n*XXL_STEP_MS+(active?XXL_DETAIL_COUNT*XXL_DETAIL_MS:0);
+    return xxl_estimate(n,active);
 }
 void diag_snapshot(diag_view *v) {
-    taskENTER_CRITICAL(&view_mux); *v=view; taskEXIT_CRITICAL(&view_mux);
-    if(scanning&&begun) v->elapsed_ms=(uint32_t)((esp_timer_get_time()-begun)/1000);
+    taskENTER_CRITICAL(&view_mux);
+    *v=view;
+    if(scanning&&begun&&!v->paused) v->elapsed_ms=(uint32_t)((esp_timer_get_time()-begun)/1000);
+    taskEXIT_CRITICAL(&view_mux);
     v->remaining_ms=v->elapsed_ms<v->max_ms?v->max_ms-v->elapsed_ms:0;
 }
 static void view_step(unsigned phase,uint32_t rate,const xxl_row *r) {
@@ -201,29 +207,42 @@ static bool close_bus(void)
     taskEXIT_CRITICAL(&s_mux);
     return ok;
 }
+static void window_stats(const mb_passive *p) {
+    taskENTER_CRITICAL(&view_mux);
+    view.window=p->windows+1;
+    view.valid=p->window_frames[p->windows];
+    view.ids=p->window_ids[p->windows];
+    view.errors=p->errors+p->lost;
+    taskEXIT_CRITICAL(&view_mux);
+}
 static bool observe(mb_passive *p)
 {
     twai_timing_config_t t;
     if (!scan_timing(p->rate,&t)) { p->status=MB_UNSUPPORTED; return true; }
     if (!open_bus(p->rate,false)) { p->status=MB_ERROR; return false; }
-    int64_t end=esp_timer_get_time()+2500000;
+    window_stats(p);
+    int64_t end=esp_timer_get_time()+MB_WINDOW_MS*1000;
     while (alive() && esp_timer_get_time()<end) {
         twai_message_t m;
         if (twai_receive(&m,pdMS_TO_TICKS(20))!=ESP_OK) continue;
         if (m.rtr || m.data_length_code>8) continue;
         cc_frame_t f={.id=m.identifier,.dlc=m.data_length_code,.flags=m.extd?CC_FRAME_FLAG_EXT:0};
         memcpy(f.data,m.data,f.dlc);
-        mb_capture(p,&f);
+        mb_capture(p,&f);window_stats(p);
         view_frame(&m);
     }
     twai_status_info_t st;
-    bool have=twai_get_status_info(&st)==ESP_OK;
+    bool have=twai_get_status_info(&st)==ESP_OK && st.state==TWAI_STATE_RUNNING;
     if (have) {
-        p->lost=st.rx_missed_count+st.rx_overrun_count;
-        p->errors=st.bus_error_count+st.rx_error_counter;
+        p->lost+=st.rx_missed_count+st.rx_overrun_count;
+        p->errors+=st.bus_error_count+st.rx_error_counter;
+    } else p->errors++;
+    window_stats(p);
+    if(!alive())p->status=MB_ABORTED;
+    else {
+        p->windows++;
+        p->status=p->lost||p->errors||p->overflow?MB_ERROR:p->frames?MB_OBSERVED:MB_SILENT;
     }
-    p->status=cancelled?MB_ABORTED:!have||p->lost||p->errors?MB_ERROR:
-        p->frames>=2?MB_OBSERVED:MB_SILENT;
     return close_bus();
 }
 
@@ -245,15 +264,33 @@ static bool collision(const mb_scan *s,const xxl_row *r) {
     }
     return false;
 }
-static uint32_t pick_rate(const mb_scan *s) {
-    uint32_t rate=0;
-    for(unsigned i=0;i<MB_RATES;i++){
-        const mb_passive *p=&s->passive[i];
-        if(p->status==MB_ERROR&&(p->frames||(s->confirmed_w251&&p->rate==500000)))return 0;
-        if(p->status==MB_OBSERVED){if(rate&&rate!=p->rate)return 0;rate=p->rate;}
+static void manual_prompt(mb_scan *s) {
+    int64_t start=esp_timer_get_time();
+    atomic_store(&choice,UINT32_MAX);
+    taskENTER_CRITICAL(&view_mux);
+    view.elapsed_ms=(uint32_t)((start-begun)/1000);
+    view.paused=true;
+    taskEXIT_CRITICAL(&view_mux);
+    while(!cancelled&&atomic_load(&choice)==UINT32_MAX){
+        if(watched)esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
-    if(s->confirmed_w251)return !rate||rate==500000?500000:0;
-    return rate==250000||rate==500000?rate:0;
+    int64_t pause=esp_timer_get_time()-start;
+    taskENTER_CRITICAL(&view_mux);
+    begun+=pause;deadline+=pause;view.paused=false;
+    taskEXIT_CRITICAL(&view_mux);
+    if(cancelled)return;
+    s->manual_rate=atomic_load(&choice);
+    if(s->manual_rate)mb_select_rate(s);
+    else s->decision=RATE_PASSIVE;
+}
+static void active_fault(mb_scan *s) {
+    twai_status_info_t st;
+    if(twai_get_status_info(&st)==ESP_OK){
+        s->bus_off=st.state==TWAI_STATE_BUS_OFF;
+        s->active_errors+=st.bus_error_count;
+    }
+    s->fault=s->bus_off?"Bus-Off - Scan gestoppt":"Busfehler - TX gestoppt";
 }
 static bool receive_id(const xxl_row *r,const twai_message_t *m) {
     if(m->rtr||m->extd!=r->extended||m->data_length_code>8)return false;
@@ -322,35 +359,56 @@ static bool save_checkpoint(mb_scan *s) {
 static void diag_worker(void *arg) {
     job *j=arg;mb_scan *s=&j->scan;
     uint32_t restore=s_stats.bitrate?s_stats.bitrate:500000;
+    taskENTER_CRITICAL(&view_mux);
     begun=esp_timer_get_time();deadline=begun+(int64_t)view.max_ms*1000;
+    taskEXIT_CRITICAL(&view_mux);
     watched=esp_task_wdt_add(NULL)==ESP_OK;
     bool restore_ok=passive_stop()==ESP_OK;
     if(!restore_ok)s->fault="CAN stop failed";
     save_checkpoint(s);
     for(unsigned i=0;restore_ok&&!s->fault&&alive()&&i<MB_RATES;i++){
         progress=i+1;s->phase=i+1;view_step(1,s->passive[i].rate,NULL);
-        if(!observe(&s->passive[i])){restore_ok=false;s->fault="CAN driver error";}
-        view_count(NULL);save_checkpoint(s);
+        mb_passive *p=&s->passive[i];
+        for(unsigned w=0;w<MB_WINDOWS&&alive();w++){
+            if(!observe(p)){restore_ok=!transport_fault;s->fault="CAN driver error";break;}
+            if(p->status==MB_ABORTED)break;
+            view_count(NULL);
+        }
+        save_checkpoint(s);
+    }
+    if(restore_ok&&!s->fault&&alive()){
+        mb_select_rate(s);
+        if(j->active&&s->decision==RATE_SILENT)manual_prompt(s);
+        taskENTER_CRITICAL(&view_mux);view.decision=s->decision;taskEXIT_CRITICAL(&view_mux);
     }
     if(j->active&&restore_ok&&!s->fault&&alive()){
-        s->active_rate=pick_rate(s);
+        s->active_rate=s->selected_rate;
         if(!s->active_rate){
             for(unsigned i=0;i<s->xxl.n;i++){
                 xxl_row *r=&s->xxl.rows[i];if(r->status==XXL_NOT_TESTED)r->status=XXL_NO_RATE;
                 s->xxl.done++;view_count(r);
             }
-            s->fault="No confirmed diagnostic CAN rate";
+            if(s->decision==RATE_PASSIVE){
+                for(unsigned q=0;q<XXL_DETAIL_COUNT;q++)view_count(NULL);
+            }else s->fault=s->decision==RATE_ERROR?"CAN-Messfehler":"Bitrate nicht eindeutig oder ungeeignet";
         }else if(!open_bus(s->active_rate,true)){s->fault="Diagnostic driver start failed";restore_ok=!transport_fault;}
         else {
             bool opened=true;
             for(unsigned i=0;i<s->xxl.n&&alive()&&!s->fault;i++){
                 xxl_row *r=&s->xxl.rows[i];view_step(2,s->active_rate,r);
-                if(!probe(s,r)){
+                if(!probe(s,r)||!healthy()){
+                    if(cancelled){r->status=XXL_ABORTED;break;}
+                    r->status=XXL_BUS_ERROR;
                     /* Never continue active traffic after a bus error. Reobserve
                        passively, store the fault and leave all remaining probes untested. */
-                    s->fault="CAN error: active scan stopped";
+                    active_fault(s);
                 }
                 s->xxl.done++;view_count(r);
+                if(i==1){
+                    taskENTER_CRITICAL(&view_mux);
+                    view.no_obd=s->xxl.rows[0].status==XXL_TIMEOUT&&r->status==XXL_TIMEOUT;
+                    taskEXIT_CRITICAL(&view_mux);
+                }
                 if((i+1)%XXL_BATCH==0&&!s->fault){
                     restore_ok=close_bus();opened=false;
                     if(!restore_ok){s->fault="CAN stop failed before checkpoint";break;}
@@ -364,12 +422,12 @@ static void diag_worker(void *arg) {
                 view_step(3,s->active_rate,&detail);
                 interrogate(&s->obd);
                 view_count(NULL);
-                if(s->obd.fault)s->fault=s->obd.fault;
+                if(!cancelled&&(s->obd.fault||!healthy()))active_fault(s);
             }else if(!s->fault&&alive()){
                 for(unsigned q=0;q<XXL_DETAIL_COUNT;q++)view_count(NULL);
             }
             if(opened)restore_ok=close_bus();
-            if(s->fault&&restore_ok&&!cancelled&&esp_timer_get_time()<deadline){
+            if(s->fault&&!s->bus_off&&restore_ok&&!cancelled&&esp_timer_get_time()<deadline){
                 mb_passive *recheck=heap_caps_calloc(1,sizeof(*recheck),MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM);
                 if(recheck){recheck->rate=s->active_rate;view_step(1,recheck->rate,NULL);restore_ok=observe(recheck);free(recheck);}
             }
@@ -377,6 +435,7 @@ static void diag_worker(void *arg) {
     }
     s->aborted=cancelled;
     if(!s->aborted&&esp_timer_get_time()>=deadline)s->fault="Global scan deadline reached";
+    if(s->selected_rate)restore=s->selected_rate;
     if(!restore_ok||transport_fault||passive_start(restore)!=ESP_OK){transport_fault=true;s->fault="CAN restart failed; disconnect and restart";}
     s->complete=!s->aborted&&!s->fault;
     view_step(4,restore,NULL);
@@ -387,17 +446,17 @@ static void diag_worker(void *arg) {
     watched=false;progress=MB_RATES+2;
     free(j);atomic_flag_clear(&owner);scanning=false;vTaskDelete(NULL);
 }
-bool diag_start(bool active,bool confirmed_w251) {
+bool diag_start(bool active) {
     if(transport_fault||scanning||atomic_flag_test_and_set(&owner))return false;
     unsigned id=diag_reserve();
     job *j=id?heap_caps_calloc(1,sizeof(*j),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT):NULL;
     cancelled=false;progress=0;begun=0;
     if(j){
-        j->active=active;j->scan.confirmed_w251=confirmed_w251;j->scan.id=id;
+        j->active=active;j->scan.id=id;
         xxl_init(&j->scan.xxl,active);
         taskENTER_CRITICAL(&view_mux);
         memset(&view,0,sizeof view);view.max_ms=xxl_budget(&j->scan.xxl);
-        view.total=MB_RATES+j->scan.xxl.n+(active?XXL_DETAIL_COUNT:0)+1;
+        view.total=MB_RATES*MB_WINDOWS+j->scan.xxl.n+(active?XXL_DETAIL_COUNT:0)+1;
         taskEXIT_CRITICAL(&view_mux);
         for(unsigned i=0;i<MB_RATES;i++)j->scan.passive[i].rate=mb_rates[i];
         int h,m,s,d,mo,y;

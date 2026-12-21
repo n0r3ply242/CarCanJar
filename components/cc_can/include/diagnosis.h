@@ -1,7 +1,8 @@
 #pragma once
 #include "mb_scan.h"
 #include "mb_view.h"
-bool diag_start(bool active,bool confirmed_w251);
+bool diag_start(bool active);
+void diag_choose_rate(uint32_t rate);
 bool diag_busy(void);
 void diag_cancel(void);
 unsigned diag_progress(void);

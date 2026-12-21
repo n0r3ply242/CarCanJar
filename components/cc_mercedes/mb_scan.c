@@ -9,7 +9,16 @@ const uint32_t mb_rates[MB_RATES]={83333,100000,125000,250000,500000,800000,1000
 void mb_capture(mb_passive *p,const cc_frame_t *f)
 {
     if (f->dlc>8 || f->flags&CC_FRAME_FLAG_RTR) return;
+    unsigned w=p->windows;
+    if(w>=MB_WINDOWS)return;
     p->frames++;
+    p->window_frames[w]++;
+    bool ext=(f->flags&CC_FRAME_FLAG_EXT)!=0;
+    bool rx=ext?(f->id&0x1fffff00u)==0x18daf100u&&!xxl_is_reserved(f->id&255):
+                f->id>=0x7e8&&f->id<=0x7ef;
+    if(rx && f->dlc>=3 && f->data[0]>=2 && f->data[0]<f->dlc &&
+       (f->data[1]==0x41||f->data[1]==0x43||f->data[1]==0x47||
+        f->data[1]==0x49||f->data[1]==0x4a))p->obd_seen=true;
     unsigned i=0;
     for (;i<p->n;i++) if (p->ids[i].id==f->id && p->ids[i].flags==f->flags) break;
     if (i==p->n) {
@@ -17,37 +26,56 @@ void mb_capture(mb_passive *p,const cc_frame_t *f)
         p->n++;
     }
     mb_id *v=&p->ids[i];
+    if(v->window!=w+1){v->window=w+1;p->window_ids[w]++;}
     v->id=f->id; v->flags=f->flags; v->dlc=f->dlc; v->count++;
     memcpy(v->data,f->data,f->dlc);
 }
 
-/* No probing at guessed rates. A recognized OBD response is evidence only
- * within a valid passive window. W251 500k/11-bit is an explicit user choice. */
-uint32_t mb_select_rate(const mb_scan *s)
+const char *mb_reason(mb_decision d)
 {
-    uint32_t rate=0;
-    for (unsigned i=0;i<MB_RATES;i++) {
+    static const char *const names[]={"pending","silent","insufficient_evidence","ambiguous",
+        "bus_or_capture_error","unsupported_rate","confirmed_windows","manual_silent","passive_only"};
+    return (unsigned)d<sizeof names/sizeof *names?names[d]:"unknown";
+}
+static mb_decision decide(const mb_scan *s,uint32_t *selected)
+{
+    const mb_passive *candidate=NULL;
+    bool manual_ok=false, noise=false;
+    for(unsigned i=0;i<MB_RATES;i++){
         const mb_passive *p=&s->passive[i];
-        if (p->status==MB_ERROR && (p->frames || (s->confirmed_w251 && p->rate==500000))) return 0;
-        if (p->status==MB_OBSERVED) {
-            if (rate && rate!=p->rate) return 0;
-            rate=p->rate;
+        if(p->status==MB_UNSUPPORTED)continue;
+        if(p->windows!=MB_WINDOWS||p->status==MB_UNTESTED||p->status==MB_ABORTED)return RATE_PENDING;
+        if(p->lost||p->overflow)return RATE_ERROR;
+        if(p->status==MB_ERROR||p->errors){
+            /* Wrong timing may see errors but no valid traffic. Never select that rate. */
+            if(p->frames||p->rate==s->manual_rate)return RATE_ERROR;
+            noise=true;
+            continue;
         }
+        if(p->rate==s->manual_rate)manual_ok=true;
+        if(!p->frames)continue;
+        if(candidate)return RATE_CONFLICT;
+        candidate=p;
     }
-    if (rate && rate!=250000 && rate!=500000) return 0;
-    if (s->confirmed_w251) return (!rate || rate==500000)?500000:0;
-    if (!rate) return 0;
-    for (unsigned i=0;i<MB_RATES;i++) if (s->passive[i].rate==rate) {
-        const mb_passive *p=&s->passive[i];
-        for (unsigned j=0;j<p->n;j++) {
-            const mb_id *v=&p->ids[j];
-            if (!v->flags && v->id>=0x7e8 && v->id<=0x7ef && v->dlc>=3 &&
-                v->data[0]>=2 && v->data[0]<=7 && v->data[0]<v->dlc &&
-                (v->data[1]==0x41 || v->data[1]==0x43 || v->data[1]==0x47 ||
-                 v->data[1]==0x49 || v->data[1]==0x4a)) return rate;
-        }
+    if(!candidate){
+        if(noise)return RATE_ERROR;
+        if(!s->manual_rate)return RATE_SILENT;
+        if(!manual_ok||(s->manual_rate!=250000&&s->manual_rate!=500000))return RATE_UNSUPPORTED;
+        *selected=s->manual_rate;
+        return RATE_MANUAL;
     }
-    return 0;
+    if(s->manual_rate)return RATE_CONFLICT;
+    for(unsigned w=0;w<MB_WINDOWS;w++)
+        if(candidate->window_frames[w]<MB_MIN_FRAMES||candidate->window_ids[w]<MB_MIN_IDS)return RATE_WEAK;
+    if(candidate->rate!=250000&&candidate->rate!=500000)return RATE_UNSUPPORTED;
+    *selected=candidate->rate;
+    return RATE_AUTO;
+}
+uint32_t mb_select_rate(mb_scan *s)
+{
+    s->selected_rate=0;
+    s->decision=decide(s,&s->selected_rate);
+    return s->selected_rate;
 }
 
 typedef struct { char *p; size_t n, cap; } writer;
@@ -96,9 +124,34 @@ size_t mb_json(const mb_scan *s,char *out,size_t cap)
             emit(&w,"%s\n[%u,%u,%u,",j?",":"",(unsigned)v->id,v->flags&CC_FRAME_FLAG_EXT?29:11,(unsigned)v->count);
             hex(&w,v->data,v->dlc); emit(&w,"]");
         }
+        emit(&w,"],\"windows\":[");
+        for(unsigned j=0;j<p->windows;j++)
+            emit(&w,"%s[%u,%u]",j?",":"",p->window_frames[j],p->window_ids[j]);
         emit(&w,"]}");
     }
-    emit(&w,"],\n\"active_bitrate\":%u,\"basis\":\"%s\",\"obd\":[",(unsigned)s->active_rate,s->confirmed_w251?"user_confirmed_w251_500k":"passive_obd_evidence");
+    unsigned frames=0,ids=0,errors=s->active_errors,formats=0,windows=0;
+    bool before=false,after=false;
+    for(unsigned i=0;i<MB_RATES;i++){
+        const mb_passive *p=&s->passive[i];
+        before|=p->obd_seen;errors+=p->errors;frames+=p->frames;ids+=p->n;
+        if(p->windows>windows)windows=p->windows;
+        for(unsigned j=0;j<p->n;j++)formats|=(p->ids[j].flags&CC_FRAME_FLAG_EXT)?2:1;
+    }
+    for(unsigned i=0;i<s->xxl.n;i++){
+        const xxl_row *r=&s->xxl.rows[i];
+        if(r->sent&&r->protocol==XXL_OBD&&(r->status==XXL_POSITIVE||r->status==XXL_NEGATIVE))after=true;
+    }
+    const char *method=s->decision==RATE_MANUAL?"manual":s->decision==RATE_AUTO?"passive_can":"none";
+    emit(&w,"],\n\"bitrate_detection_method\":\"%s\",\"bitrate_detection_status\":\"%s\","
+        "\"valid_frame_count\":%u,\"distinct_identifier_count\":%u,\"confirmation_window_count\":%u,"
+        "\"detected_identifier_formats\":[%s],\"selected_bitrate\":%u,\"manual_confirmation\":%s,"
+        "\"selection_reason\":\"%s\",\"obd_response_observed_before_scan\":%s,"
+        "\"obd_response_observed_after_request\":%s,\"bus_error_count\":%u,\"bus_off\":%s,\"skipped_reason\":",
+        method,mb_reason(s->decision),frames,ids,windows,formats==3?"11,29":formats==2?"29":formats?"11":"",
+        (unsigned)s->selected_rate,s->decision==RATE_MANUAL?"true":"false",mb_reason(s->decision),
+        before?"true":"false",after?"true":"false",errors,s->bus_off?"true":"false");
+    quoted(&w,s->fault?s->fault:!s->xxl.enabled?"passive_only":s->aborted?"aborted":!s->active_rate?mb_reason(s->decision):NULL);
+    emit(&w,",\n\"active_bitrate\":%u,\"basis\":\"%s\",\"obd\":[",(unsigned)s->active_rate,method);
     bool first=true;
     for (unsigned q=0;q<s->obd.attempted && q<QUERIES;q++) for (unsigned i=0;i<8;i++) {
         if (!(s->obd.sent_mask&(1u<<q))) continue;

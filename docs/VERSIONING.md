@@ -1,6 +1,6 @@
-# T1.0.1
+# T1.0.2
 
-Testbranch `test/T1.0.1` ab T1.0.0, kein Merge nach main. CI veröffentlicht nur nach bestandenen Softwaretests und Build.
+Testbranch `test/T1.0.2` ab T1.0.1, kein Merge nach main. CI veröffentlicht erst nach Tests und Build.
 
 # CarCanJar 1.x
 - M = stabile Hauptlinie (erste geplante Freigabe M1.0.0). Keine Veröffentlichung oder Zusammenführung vor praktischer Fahrzeugabnahme.

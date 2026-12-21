@@ -3,6 +3,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#define MB_RATES 7
+#define MB_WINDOWS 2
+#define MB_WINDOW_MS 2500
+#define MB_MIN_FRAMES 10
+#define MB_MIN_IDS 2
 #define XXL_MAX 960
 #define XXL_POOL 32768
 #define XXL_REPLY_MAX 512
@@ -38,6 +43,7 @@ typedef struct {
 } xxl_plan;
 
 void xxl_init(xxl_plan *p,bool active);
+uint32_t xxl_estimate(unsigned n,bool active);
 uint32_t xxl_budget(const xxl_plan *p);
 const char *xxl_state(unsigned id);
 const char *xxl_protocol_name(unsigned id);

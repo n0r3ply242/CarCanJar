@@ -29,10 +29,13 @@ void xxl_init(xxl_plan *p,bool active)
     for(unsigned a=0;a<256;a++) for(unsigned proto=0;proto<=XXL_KWP;proto++)
         add(p,0x18da00f1u|(a<<8),0x18daf100u|a,true,proto,false,xxl_is_reserved(a)?XXL_RESERVED:XXL_NOT_TESTED);
 }
-uint32_t xxl_budget(const xxl_plan *p)
+uint32_t xxl_estimate(unsigned n,bool active)
 {
-    return 7*XXL_PASSIVE_MS+XXL_SETUP_MS+XXL_SAVE_MS*(10+(p->n+XXL_BATCH-1)/XXL_BATCH)+p->n*XXL_STEP_MS+(p->enabled?XXL_DETAIL_COUNT*XXL_DETAIL_MS:0);
+    return (MB_RATES*MB_WINDOWS+(active?1:0))*XXL_PASSIVE_MS+XXL_SETUP_MS+
+        XXL_SAVE_MS*(MB_RATES+3+(n+XXL_BATCH-1)/XXL_BATCH)+n*XXL_STEP_MS+
+        (active?XXL_DETAIL_COUNT*XXL_DETAIL_MS:0);
 }
+uint32_t xxl_budget(const xxl_plan *p) { return xxl_estimate(p->n,p->enabled); }
 const char *xxl_state(unsigned id)
 {
     static const char *const s[]={"not_tested","positive_response","negative_response","timeout","pending_timeout","invalid_or_incomplete","reserved_target","observed_tx_collision","no_confirmed_rate","bus_error","aborted","unsupported"};

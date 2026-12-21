@@ -6,27 +6,49 @@ int main(void)
 {
     static mb_scan s;
     static char json[MB_REPORT_CAP];
-    for(unsigned i=0;i<MB_RATES;i++) s.passive[i].rate=mb_rates[i];
-    assert(mb_select_rate(&s)==0);
-    s.confirmed_w251=true;
+    assert(!mb_select_rate(&s)&&s.decision==RATE_PENDING);
+    for(unsigned i=0;i<MB_RATES;i++){
+        s.passive[i].rate=mb_rates[i];s.passive[i].windows=MB_WINDOWS;s.passive[i].status=MB_SILENT;
+    }
+    assert(!mb_select_rate(&s)&&s.decision==RATE_SILENT);
+    s.manual_rate=500000;
     assert(mb_select_rate(&s)==500000);
     s.passive[4].status=MB_ERROR;
-    assert(mb_select_rate(&s)==0);
-    s.passive[4].status=MB_UNTESTED;
-    s.passive[3].status=MB_OBSERVED;
-    assert(mb_select_rate(&s)==0);
-    s.confirmed_w251=false;
-    assert(mb_select_rate(&s)==0);
+    assert(!mb_select_rate(&s));
+    s.passive[4].status=MB_SILENT;
+    mb_passive *p=&s.passive[3];
+    p->status=MB_OBSERVED;p->windows=0;
     cc_frame_t f={.id=0x7e8,.dlc=3,.data={2,0x43,0}};
-    mb_capture(&s.passive[3],&f); mb_capture(&s.passive[3],&f);
-    assert(s.passive[3].n==1 && s.passive[3].ids[0].count==2);
-    assert(mb_select_rate(&s)==250000);
-    f.flags=CC_FRAME_FLAG_EXT;
-    mb_capture(&s.passive[3],&f);
-    assert(s.passive[3].n==2);
-    s.passive[4].status=MB_OBSERVED;
-    assert(mb_select_rate(&s)==0);
-    s.passive[4].status=MB_UNTESTED;
+    mb_capture(p,&f);mb_capture(p,&f);
+    assert(p->n==1&&p->ids[0].count==2&&p->obd_seen);
+    f.flags=CC_FRAME_FLAG_EXT;mb_capture(p,&f);assert(p->n==2);
+    p->windows=MB_WINDOWS;
+    assert(!mb_select_rate(&s)&&s.decision==RATE_CONFLICT);
+    s.manual_rate=0;
+    assert(!mb_select_rate(&s)&&s.decision==RATE_WEAK);
+    for(unsigned i=3;i<=4;i++)for(unsigned kind=0;kind<3;kind++){
+        *p=(mb_passive){.rate=mb_rates[3],.status=MB_SILENT,.windows=MB_WINDOWS};
+        p=&s.passive[i];*p=(mb_passive){.rate=mb_rates[i],.status=MB_OBSERVED};
+        for(;p->windows<MB_WINDOWS;p->windows++){
+            for(unsigned k=0;k<MB_MIN_FRAMES;k++){
+                f=(cc_frame_t){.id=0x120+k%2,.flags=kind==1||(kind==2&&k%2)?CC_FRAME_FLAG_EXT:0,.dlc=8};
+                mb_capture(p,&f);
+            }
+        }
+        assert(!p->obd_seen&&mb_select_rate(&s)==mb_rates[i]);
+        p->window_ids[1]=1;assert(!mb_select_rate(&s));p->window_ids[1]=2;
+        p->window_frames[0]--;assert(!mb_select_rate(&s));p->window_frames[0]++;
+        p->lost=1;assert(!mb_select_rate(&s));p->lost=0;
+        p->errors=1;assert(!mb_select_rate(&s));p->errors=0;
+        p->overflow=1;assert(!mb_select_rate(&s));p->overflow=0;
+        *p=(mb_passive){.rate=mb_rates[i],.status=MB_SILENT,.windows=MB_WINDOWS};
+        p=&s.passive[3];
+    }
+    s.passive[4].frames=1;p->frames=1;
+    assert(!mb_select_rate(&s)&&s.decision==RATE_CONFLICT);
+    s.passive[4].frames=0;
+    *p=(mb_passive){.rate=250000,.status=MB_SILENT,.windows=MB_WINDOWS};
+    s.manual_rate=250000;assert(mb_select_rate(&s)==250000);
     s.active_rate=250000;
     s.obd.attempted=PID00+1;
     s.obd.sent_mask=(1u<<STORED)|(1u<<PENDING)|(1u<<PID00);

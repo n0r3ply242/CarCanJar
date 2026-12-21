@@ -1,10 +1,24 @@
 #include "scan_view.h"
-#include "mb_xxl.h"
+#include "mb_scan.h"
 #include <stdio.h>
 static lv_obj_t *arc,*percent,*mode,*clock_text,*count,*stats,*txleft,*target,*txright,*rx,*live;
 static lv_obj_t *center_label(lv_obj_t *p,const lv_font_t *font,lv_color_t col) {
     lv_obj_t *l=cc_label(p,font,col,"");
     lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);return l;
+}
+void scan_prompt(lv_obj_t *panel,lv_event_cb_t choose,lv_event_cb_t cancel) {
+    lv_obj_clean(panel);
+    lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
+    lv_obj_set_style_pad_row(panel,12,0);
+    lv_label_set_text(center_label(panel,&cc_font_32,CC_COL_TEXT),"Kein Busverkehr");
+    cc_label(panel,&cc_font_24,CC_COL_TEXT,"Zeit pausiert. Nur bei bekanntem CAN-Tempo und stehendem Fahrzeug bestätigen. Sonst passiv bleiben.");
+    const char *names[]={"250 kbit/s bestätigt","500 kbit/s bestätigt","Nur passiv untersuchen","Abbrechen"};
+    const uintptr_t values[]={250000,500000,0,0};
+    for(unsigned i=0;i<4;i++){
+        lv_obj_t *b=cc_button(panel,NULL,names[i],i==2,i==3?cancel:choose,(void *)values[i]);
+        lv_obj_set_size(b,lv_pct(100),LV_SIZE_CONTENT);
+        if(!choose)lv_obj_add_state(b,LV_STATE_DISABLED);
+    }
 }
 void scan_view_create(lv_obj_t *panel) {
     lv_obj_set_style_pad_row(panel,5,0);
@@ -49,7 +63,11 @@ void scan_view_update(const diag_view *v) {
     lv_label_set_text_fmt(clock_text,"Zeit %02u:%02u  |  Max. %02u:%02u",e/60,e%60,r/60,r%60);
     lv_label_set_text_fmt(count,"Schritte %u / %u",v->done,v->total);
     lv_label_set_text_fmt(stats,"+%u  -%u  Timeout %u\nÜbersprungen %u",v->positive,v->negative,v->timeouts,v->skipped);
-    if(v->tx&&v->extended){
+    if(v->phase==1){
+        lv_label_set_text_fmt(mode,"%s · %u kbit/s",v->window>1?"Bestätigung":"CAN prüfen",(unsigned)v->rate/1000);
+        lv_label_set_text_fmt(stats,"Fenster %u/%u · %u Frames\n%u IDs · %u Fehler",v->window,MB_WINDOWS,v->valid,v->ids,v->errors);
+        lv_label_set_text(txleft,"Nur Empfang");lv_label_set_text(target,"");lv_label_set_text(txright,"");
+    }else if(v->tx&&v->extended){
         lv_label_set_text_fmt(txleft,"TX %02X %02X",(unsigned)(v->tx>>24),(unsigned)(v->tx>>16)&255);
         lv_label_set_text_fmt(target,"%02X",(unsigned)(v->tx>>8)&255);
         lv_label_set_text_fmt(txright,"%02X",(unsigned)v->tx&255);
@@ -57,10 +75,12 @@ void scan_view_update(const diag_view *v) {
         lv_label_set_text(txleft,"TX");lv_label_set_text(txright,"");
         if(v->tx)lv_label_set_text_fmt(target,"%03X",(unsigned)v->tx);else lv_label_set_text(target,"-");
     }
-    if(v->rx)lv_label_set_text_fmt(rx,v->extended?"RX erwartet: %08X":"RX erwartet: %03X",(unsigned)v->rx);
+    if(v->phase==1)lv_label_set_text(rx,"");
+    else if(v->rx)lv_label_set_text_fmt(rx,v->extended?"RX erwartet: %08X":"RX erwartet: %03X",(unsigned)v->rx);
     else lv_label_set_text(rx,"RX erwartet: -");
     char d[25]={0};
     for(unsigned i=0;i<v->dlc&&i<8;i++)snprintf(d+3*i,sizeof(d)-3*i,"%02X ",v->bytes[i]);
-    if(v->frames)lv_label_set_text_fmt(live,v->live_ext?"RX %08X · %u Frames\n%s":"RX %03X · %u Frames\n%s",(unsigned)v->live_id,v->frames,d);
+    if(v->phase==1&&!v->valid)lv_label_set_text(live,"Noch keine Frames");
+    else if(v->frames)lv_label_set_text_fmt(live,v->live_ext?"RX %08X · %u Frames\n%s":"RX %03X · %u Frames\n%s",(unsigned)v->live_id,v->frames,d);
     else lv_label_set_text(live,"Live: noch keine Frames");
 }

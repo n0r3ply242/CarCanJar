@@ -112,6 +112,14 @@ static int screenshots(const char *dir)
         cc_ui_show(pages[i].p);
         run_ms(200);
         save_ppm(dir, pages[i].n);
+        if(pages[i].p==CC_PAGE_DTC){
+            extern void sim_scan_mode(unsigned);
+            for(unsigned k=1;k<=2;k++){
+                sim_scan_mode(k);cc_ui_show(CC_PAGE_DTC);run_ms(200);
+                save_ppm(dir,k==1?"13_bitrate":"14_silent");
+            }
+            sim_scan_mode(0);
+        }
     }
     return 0;
 }

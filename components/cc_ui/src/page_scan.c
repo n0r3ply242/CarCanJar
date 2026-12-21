@@ -11,7 +11,7 @@ static lv_timer_t *scan_timer;
 static const char *report;
 static char *archive;
 static unsigned offset, next;
-static bool active, known_w251;
+static bool active, prompting;
 static unsigned deleting;
 
 static lv_obj_t *button(const char *text, lv_event_cb_t event, bool primary)
@@ -99,13 +99,48 @@ static void show_report(unsigned id)
     render();
 }
 
+static void choose(lv_event_t *e)
+{
+    diag_choose_rate((uintptr_t)lv_event_get_user_data(e));
+}
+static void cancel_prompt(lv_event_t *e) { (void)e;diag_cancel(); }
+static void progress_page(void)
+{
+    prompting=false;
+    lv_obj_clean(panel);
+    lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
+    scan_view_create(panel);
+    info=cc_label(panel,&cc_font_24,CC_COL_TEXT,"");
+    button("Scan abbrechen",stop,true);
+}
 static void check(lv_timer_t *t)
 {
-    if (diag_busy()) { diag_view v;diag_snapshot(&v);scan_view_update(&v);return; }
+    if (diag_busy()) {
+        diag_view v;diag_snapshot(&v);
+        if(v.paused){
+            if(!prompting){prompting=true;scan_prompt(panel,choose,cancel_prompt);}
+            return;
+        }
+        if(prompting)progress_page();
+        scan_view_update(&v);
+        if(v.phase==2||v.phase==3)
+            lv_label_set_text_fmt(info,"%s · %s",v.decision==RATE_MANUAL?"Manuell":"Automatisch",
+                v.no_obd?"Kein OBD auf PID 00":v.tx==0x7df||v.tx==0x18db33f1?"OBD-Anfrage":"Diagnose läuft");
+        return;
+    }
     lv_timer_delete(t);
     scan_timer=NULL;
     report=diag_result();
     show_report(diag_saved());
+    diag_view v;diag_snapshot(&v);
+    static const char *const result[]={"","Kein Busverkehr","Zu wenig Daten","Bitrate nicht eindeutig","CAN-Messfehler","Bitrate ungeeignet","Automatisch erkannt","Manuell bestätigt","Nur Empfang"};
+    if(v.decision<sizeof(result)/sizeof(*result)){
+        if(v.decision==RATE_AUTO||v.decision==RATE_MANUAL)
+            lv_label_set_text_fmt(large,"%u kbit/s",(unsigned)v.rate/1000);
+        else lv_label_set_text(large,result[v.decision]);
+        lv_obj_set_style_text_font(large,&cc_font_24,0);
+        lv_obj_remove_flag(large,LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void start(lv_event_t *e)
@@ -119,30 +154,25 @@ static void start(lv_event_t *e)
         return;
     }
     scan_timer=lv_timer_create(check,200,NULL);
-    if (!scan_timer || !diag_start(active,known_w251)) {
+    if (!scan_timer || !diag_start(active)) {
         if (scan_timer) lv_timer_delete(scan_timer);
         scan_timer=NULL;
         lv_label_set_text(info,"Start nicht möglich. CAN prüfen oder gespeicherten Bericht löschen (max. 8).");
         return;
     }
-    lv_obj_clean(panel);
-    lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
-    scan_view_create(panel);
-    info=cc_label(panel,&cc_font_24,CC_COL_TEXT,"");
-    button("Scan abbrechen",stop,true);
+    progress_page();
     diag_view v;diag_snapshot(&v);scan_view_update(&v);
 }
 
 static void confirm(lv_event_t *e)
 {
     uintptr_t mode=(uintptr_t)lv_event_get_user_data(e);
-    active=mode!=0; known_w251=mode==2;
+    active=mode!=0;
     lv_obj_clean(panel);
     lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
     button("Abbrechen",home,false);
     info=cc_label(panel,&cc_body,CC_COL_WARN,active?"XXL-Diagnose nur lesen":"Nur passiv");
     lv_obj_t *note=cc_notice(panel,CC_ICON_SHIELD,
-        known_w251?"Nur W251 mit bestätigtem 500 kbit/s. Fahrzeug gesichert, Zündung ein, Motor aus, kein anderer Tester. Bei Stille wird genau diese dokumentierte Konfiguration benutzt. Keine Schreibdienste.":
         active?"Gesichertes stehendes Fahrzeug, Zündung ein, Motor aus, kein anderer Tester. Nur bestätigte 250/500 kbit/s. OBD, UDS, KWP; kein Schreiben.":
         "Nur Empfang, kein ACK und keine Sendung. Auch stille Bitraten werden dokumentiert.",true);
     lv_obj_set_width(note,lv_pct(100));
@@ -194,7 +224,6 @@ void page_dtc_create(lv_obj_t *c)
     panel=c;lv_obj_set_style_pad_row(panel,14,0);
     cc_button(panel,NULL,"Passiver Flächenscan",true,confirm,(void *)0);
     cc_button(panel,NULL,"Mercedes Universal XXL",false,confirm,(void *)1);
-    cc_button(panel,NULL,"W251: 500 kbit/s bestätigt",false,confirm,(void *)2);
     info=cc_label(panel,&cc_body,CC_COL_TEXT,"Mercedes Universal · JSON intern");
     lv_obj_t *note=cc_notice(panel,CC_ICON_INFO,
         "XXL: OBD, UDS und KWP über CAN. Keine Schreibdienste. USB: ToCa-Export.html. Max. 8 Berichte; kein automatisches Überschreiben.",false);
