@@ -1,3 +1,7 @@
+# T1.0.1
+
+Testbranch `test/T1.0.1` ab T1.0.0, kein Merge nach main. CI veröffentlicht nur nach bestandenen Softwaretests und Build.
+
 # CarCanJar 1.x
 - M = stabile Hauptlinie (erste geplante Freigabe M1.0.0). Keine Veröffentlichung oder Zusammenführung vor praktischer Fahrzeugabnahme.
 - T = gezielter Versuch (T1.0.0), eigenes GitHub-Pre-release und Branch test/T1.0.0. Nur funktionierende Testpfade zeigen.

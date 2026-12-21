@@ -1,9 +1,12 @@
 #pragma once
 #include "mb_scan.h"
+#include "mb_view.h"
 bool diag_start(bool active,bool confirmed_w251);
 bool diag_busy(void);
 void diag_cancel(void);
 unsigned diag_progress(void);
+void diag_snapshot(diag_view *view);
+uint32_t diag_estimate(bool active,unsigned *requests);
 unsigned diag_reserve(void);
 bool diag_store(const mb_scan *scan);
 const char *diag_result(void);

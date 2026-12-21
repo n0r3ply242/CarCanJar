@@ -1,3 +1,10 @@
+## [T1.0.1]
+
+- Mercedes Universal XXL: 11-/29-Bit OBD, UDS- und KWP-Leseproben über ISO-TP.
+- 59 belegte Adresspaare, alle 256 29-Bit-Zielwerte im Plan.
+- Hochkant-Fortschritt, Zeitbudget, TX/RX-Anzeige, Live-Frame; Checkpoints und USB-Viewer mit CSV/XML.
+- Keine ungeprüften Schreib-/Sessionbefehle. Fahrzeugabnahme offen.
+
 # Changelog
 
 Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung: [SemVer](https://semver.org/lang/de/).

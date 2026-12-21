@@ -50,56 +50,6 @@ uint32_t mb_select_rate(const mb_scan *s)
     return 0;
 }
 
-/* Documentary W211 identifiers, NOT an active transmit allowlist.
- * Sources: rnd-ash/mb-w211-pc can_spec_canb.txt and can_spec_canc.txt. */
-static const struct { unsigned tx,rx; const char *name,*bus; } refs[]={
-    {0x4e0,0x5ff,"EZS","CAN-B"},
-    {0x730,0x4f0,"AAG","CAN-B"},
-    {0x5d6,0x4f6,"AGW","CAN-B"},
-    {0x561,0x4c1,"ALB","CAN-B"},
-    {0x6bc,0x4fc,"ARMADA","CAN-B"},
-    {0x732,0x4f2,"BSG","CAN-B"},
-    {0x667,0x4e7,"DBE","CAN-B"},
-    {0x6be,0x4fe,"FDSVL","CAN-B"},
-    {0x6bf,0x4ff,"FDSVR","CAN-B"},
-    {0x577,0x4f7,"HFS","CAN-B"},
-    {0x791,0x4f1,"KLA","CAN-B"},
-    {0x5b4,0x4f4,"KOMBI","CAN-B"},
-    {0x6af,0x4ef,"LRK","CAN-B"},
-    {0x6d5,0x4f5,"MRM","CAN-B"},
-    {0x726,0x4e6,"MSS","CAN-B"},
-    {0x6a5,0x4e5,"OBF","CAN-B"},
-    {0x72e,0x4ee,"PFDS","CAN-B"},
-    {0x733,0x4f3,"PTS","CAN-B"},
-    {0x6b8,0x4f8,"RDK","CAN-B"},
-    {0x560,0x4c0,"RWT","CAN-B"},
-    {0x661,0x4e1,"SAM_B","CAN-B"},
-    {0x563,0x4e3,"SAM_H","CAN-B"},
-    {0x662,0x4e2,"SAM_V","CAN-B"},
-    {0x6ad,0x4ed,"SB","CAN-B"},
-    {0x6ac,0x4ec,"SF","CAN-B"},
-    {0x57b,0x4fb,"SHZ","CAN-B"},
-    {0x739,0x4f9,"STH","CAN-B"},
-    {0x749,0x4e9,"THL","CAN-B"},
-    {0x74b,0x4eb,"THR","CAN-B"},
-    {0x6c8,0x4e8,"TVL","CAN-B"},
-    {0x6ca,0x4ea,"TVR","CAN-B"},
-    {0x6bd,0x4fd,"UBF","CAN-B"},
-    {0x6a8,0x4c6,"WSS","CAN-B"},
-    {0x784,0x785,"BS","CAN-C"},
-    {0x79a,0x79b,"EHB","CAN-C"},
-    {0x702,0x4a0,"DTR","CAN-C"},
-    {0x77a,0x77b,"CAS","CAN-C"},
-    {0x778,0x779,"FSCM","CAN-C"},
-    {0x7e0,0x7e8,"MS","CAN-C"},
-    {0x7e1,0x7e9,"GS","CAN-C"},
-    {0x788,0x789,"EWM","CAN-C"},
-    {0x78c,0x78d,"FS","CAN-C"},
-    {0x796,0x797,"KOMBI_C","CAN-C"},
-    {0x794,0x795,"LWR","CAN-C"},
-    {0x7b2,0x7b3,"RGS_L","CAN-C"},
-    {0x7b4,0x7b5,"RGS_R","CAN-C"},
-};
 typedef struct { char *p; size_t n, cap; } writer;
 static void emit(writer *w,const char *fmt,...)
 {
@@ -131,7 +81,7 @@ size_t mb_json(const mb_scan *s,char *out,size_t cap)
 {
     static const char *statuses[]={"not_tested","unsupported","silent","observed","bus_error","aborted"};
     writer w={out,0,cap};
-    emit(&w,"{\n\"schema_version\":1,\"scan_id\":%u,\"firmware_version\":\"" CC_FW_VERSION "\",\"core_version\":\"" CC_CORE_VERSION "\",\"device\":\"ToCa\",\"timestamp\":",s->id);
+    emit(&w,"{\n\"schema_version\":2,\"scan_id\":%u,\"firmware_version\":\"" CC_FW_VERSION "\",\"core_version\":\"" CC_CORE_VERSION "\",\"device\":\"ToCa\",\"timestamp\":",s->id);
     quoted(&w,s->timestamp);
     emit(&w,",\"timestamp_valid\":%s,\"duration_ms\":%u,\"scan_status\":\"%s\",\"phase\":%u,\"fault\":",
          s->timestamp[0]?"true":"false",(unsigned)s->duration_ms,s->aborted?"aborted":s->fault||s->obd.fault?"partial":s->complete?"complete":"in_progress",s->phase);
@@ -139,12 +89,12 @@ size_t mb_json(const mb_scan *s,char *out,size_t cap)
     emit(&w,",\n\"passive\":[");
     for (unsigned i=0;i<MB_RATES;i++) {
         const mb_passive *p=&s->passive[i];
-        emit(&w,"%s{\"bitrate\":%u,\"status\":\"%s\",\"frames\":%u,\"lost\":%u,\"errors\":%u,\"overflow\":%u,\"ids\":[",
+        emit(&w,"%s{\"bitrate\":%u,\"status\":\"%s\",\"frames\":%u,\"lost\":%u,\"errors\":%u,\"overflow\":%u,\"id_columns\":[\"id\",\"identifier_bits\",\"count\",\"last_hex\"],\"ids\":[",
             i?",":"",(unsigned)p->rate,statuses[p->status],(unsigned)p->frames,(unsigned)p->lost,(unsigned)p->errors,(unsigned)p->overflow);
         for (unsigned j=0;j<p->n;j++) {
             const mb_id *v=&p->ids[j];
-            emit(&w,"%s\n{\"id\":%u,\"identifier_bits\":%u,\"count\":%u,\"last_hex\":",j?",":"",(unsigned)v->id,v->flags&CC_FRAME_FLAG_EXT?29:11,(unsigned)v->count);
-            hex(&w,v->data,v->dlc); emit(&w,"}");
+            emit(&w,"%s\n[%u,%u,%u,",j?",":"",(unsigned)v->id,v->flags&CC_FRAME_FLAG_EXT?29:11,(unsigned)v->count);
+            hex(&w,v->data,v->dlc); emit(&w,"]");
         }
         emit(&w,"]}");
     }
@@ -172,21 +122,25 @@ size_t mb_json(const mb_scan *s,char *out,size_t cap)
         }
         emit(&w,"}");
     }
-    emit(&w,"],\n\"reference_candidates\":[");
-    for (unsigned i=0;i<sizeof(refs)/sizeof(refs[0]);i++) {
-        emit(&w,"%s{\"chassis\":\"W211\",\"bus\":\"%s\",\"name\":\"%s\",\"tx_id\":%u,\"rx_id\":%u,\"verification\":\"not_verified_for_W251_or_W639\",\"active_probe\":false,\"passive_matches\":[",i?",":"",refs[i].bus,refs[i].name,refs[i].tx,refs[i].rx);
-        bool match=false;
-        for (unsigned k=0;k<MB_RATES;k++) {
-            const mb_passive *p=&s->passive[k];
-            for(unsigned j=0;j<p->n;j++) {
-                const mb_id *v=&p->ids[j];
-                if(v->flags || (v->id!=refs[i].tx && v->id!=refs[i].rx)) continue;
-                emit(&w,"%s{\"bitrate\":%u,\"id\":%u}",match?",":"",(unsigned)p->rate,(unsigned)v->id); match=true;
-            }
-        }
-        emit(&w,"]}");
+    emit(&w,"],\n\"known_vehicle_observations\":{\"W251\":{\"bitrate\":500000,\"identifier_bits\":11,\"rx_ids\":[2024,2025],\"ecu_identity_confirmed\":false}},");
+    emit(&w,"\n\"reference_sources\":[\"W211 CAN-B\",\"W211 CAN-C\",\"W203/W209 CAN-B\",\"W203/W209 CAN-C\",\"W211/W219 CAN-C\",\"W204 powertrain sub-bus\"],\n\"reference_candidates\":[");
+    for(unsigned i=0;i<xxl_ref_count;i++){
+        const xxl_reference *r=&xxl_refs[i];
+        emit(&w,"%s[%u,%u,\"%s\",%u]",i?",":"",r->tx,r->rx,r->names,r->sources);
     }
-    emit(&w,"],\n\"reference_source\":\"https://github.com/rnd-ash/mb-w211-pc\",\n\"protocol_coverage\":{\"OBD-II\":\"%s\",\"UDS\":\"not_tested_no_verified_target\",\"KWP2000\":\"not_tested_no_verified_target\",\"K-Line\":\"unsupported_hardware\"},\"limitations\":[\"Gateway may filter traffic\",\"Passive IDs do not identify ECUs\",\"29-bit active OBD not implemented\",\"No arbitrary CAN-ID probes\",\"No memory address reads\"]}\n",
-        s->obd.attempted?"attempted_11bit":"not_tested");
+    emit(&w,"],\"most_excluded\":[");
+    for(unsigned i=0;i<xxl_most_count;i++)emit(&w,"%s[%u,%u,\"%s\",%u]",i?",":"",xxl_most[i].tx,xxl_most[i].rx,xxl_most[i].names,xxl_most[i].sources);
+    emit(&w,"],\"reference_columns\":[\"tx_id\",\"rx_id\",\"reference_name_not_confirmed\",\"source_mask\"],");
+    emit(&w,"\n\"xxl\":{\"enabled\":%s,\"planned\":%u,\"done\":%u,\"maximum_budget_ms\":%u,\"raw_truncated\":%s,\"columns\":[\"tx_id\",\"rx_id\",\"identifier_bits\",\"protocol_requested\",\"status\",\"sent\",\"response_ms\",\"nrc\",\"received_bytes\",\"response_hex\"],\"rows\":[",s->xxl.enabled?"true":"false",s->xxl.n,s->xxl.done,(unsigned)xxl_budget(&s->xxl),s->xxl.truncated?"true":"false");
+    bool comma=false;
+    for(unsigned group=0;group<3;group++){
+        unsigned n=group==0?s->xxl.n:s->xxl.func_n[group-1];
+        for(unsigned i=0;i<n;i++){
+            const xxl_row *r=group==0?&s->xxl.rows[i]:&s->xxl.functional[group-1][i];
+            emit(&w,"%s\n[%u,%u,%u,\"%s\",\"%s\",%s,%u,%u,%u,",comma?",":"",(unsigned)r->tx,(unsigned)r->rx,r->extended?29:11,xxl_protocol_name(r->protocol),xxl_state(r->status),r->sent?"true":"false",r->ms,r->nrc,r->total);
+            hex(&w,s->xxl.pool+r->offset,r->len);emit(&w,"]");comma=true;
+        }
+    }
+    emit(&w,"],\"request_payloads\":{\"OBD-II\":\"0100\",\"UDS\":\"22F190\",\"KWP2000\":\"1A90\"}},\n\"protocol_coverage\":{\"OBD-II\":\"see_rows\",\"UDS\":\"see_rows_shared_service_22_not_unique\",\"KWP2000\":\"see_rows\",\"K-Line\":\"unsupported_hardware\"},\"limitations\":[\"Gateway may filter or answer on behalf of ECUs\",\"Passive IDs do not identify ECUs\",\"No arbitrary CAN-ID probes\",\"No memory address reads\",\"Normal ISO-TP and normal fixed only\",\"Timeout does not prove absence\",\"Raw response pool capped at 32KiB\"]}\n");
     return w.n<w.cap?w.n:0;
 }

@@ -1,3 +1,7 @@
+# T1.0.1
+
+XXL-Plan, Protokollparser, Hochkant-Progress, Berichtsformat v2 und lokale USB-Auswertung.
+
 # ToCa 0.4.0
 
 Hochformat, Zeit, WLAN, bessere OBD-Auswertung und Simulatorlauf. Umfang und ausstehende Hardwaretests siehe Abnahme.

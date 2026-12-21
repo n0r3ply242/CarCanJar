@@ -1,6 +1,7 @@
 #ifdef ESP_PLATFORM
 #include "cc_ui_priv.h"
 #include "diagnosis.h"
+#include "scan_view.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,7 +101,7 @@ static void show_report(unsigned id)
 
 static void check(lv_timer_t *t)
 {
-    if (diag_busy()) { lv_label_set_text_fmt(info,"Scan: Phase %u/9",diag_progress()); return; }
+    if (diag_busy()) { diag_view v;diag_snapshot(&v);scan_view_update(&v);return; }
     lv_timer_delete(t);
     scan_timer=NULL;
     report=diag_result();
@@ -126,13 +127,10 @@ static void start(lv_event_t *e)
     }
     lv_obj_clean(panel);
     lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
-    button("Abbrechen",stop,true);
-    info=cc_label(panel,&cc_body,CC_COL_WARN,"Scan läuft. Bitte warten.");
-    (void)info;
-    lv_obj_t *note=cc_notice(panel,CC_ICON_INFO,
-        "Bitraten passiv prüfen; nur bei Freigabe und belegten Parametern OBD lesen. Zwischenergebnisse intern speichern.",false);
-    lv_obj_set_width(note,lv_pct(100));
-    (void)note;
+    scan_view_create(panel);
+    info=cc_label(panel,&cc_font_24,CC_COL_TEXT,"");
+    button("Scan abbrechen",stop,true);
+    diag_view v;diag_snapshot(&v);scan_view_update(&v);
 }
 
 static void confirm(lv_event_t *e)
@@ -142,12 +140,15 @@ static void confirm(lv_event_t *e)
     lv_obj_clean(panel);
     lv_obj_scroll_to_y(panel,0,LV_ANIM_OFF);
     button("Abbrechen",home,false);
-    info=cc_label(panel,&cc_body,CC_COL_WARN,active?"Read-only OBD nach Passivscan":"Nur passiv");
+    info=cc_label(panel,&cc_body,CC_COL_WARN,active?"XXL-Diagnose nur lesen":"Nur passiv");
     lv_obj_t *note=cc_notice(panel,CC_ICON_SHIELD,
-        known_w251?"Nur W251 mit bestätigtem 500 kbit/s, 11 Bit. Fahrzeug gesichert, Zündung ein, Motor aus, kein anderer Tester. Bei Stille wird genau diese dokumentierte Konfiguration benutzt. Keine Schreibdienste.":
-        active?"Gesichertes stehendes Fahrzeug, Zündung ein, Motor aus, kein anderer Tester. Aktive OBD-Leseanfragen nur bei belegtem 11-Bit-OBD-Verkehr. Keine Schreibdienste.":
+        known_w251?"Nur W251 mit bestätigtem 500 kbit/s. Fahrzeug gesichert, Zündung ein, Motor aus, kein anderer Tester. Bei Stille wird genau diese dokumentierte Konfiguration benutzt. Keine Schreibdienste.":
+        active?"Gesichertes stehendes Fahrzeug, Zündung ein, Motor aus, kein anderer Tester. Nur bestätigte 250/500 kbit/s. OBD, UDS, KWP; kein Schreiben.":
         "Nur Empfang, kein ACK und keine Sendung. Auch stille Bitraten werden dokumentiert.",true);
     lv_obj_set_width(note,lv_pct(100));
+    unsigned n;uint32_t ms=diag_estimate(active,&n);
+    lv_obj_t *plan=cc_label(panel,&cc_font_24,CC_COL_TEXT,"");
+    lv_label_set_text_fmt(plan,"Max. %u Abfragen · %02u:%02u min",n,(unsigned)(ms/60000),(unsigned)((ms/1000)%60));
     button("Bestätigen und starten",start,true);
 }
 static void erase_saved(lv_event_t *e)
@@ -190,13 +191,13 @@ void scan_destroy(void)
 
 void page_dtc_create(lv_obj_t *c)
 {
-    panel=c;
+    panel=c;lv_obj_set_style_pad_row(panel,14,0);
     cc_button(panel,NULL,"Passiver Flächenscan",true,confirm,(void *)0);
-    cc_button(panel,NULL,"OBD nach Passivscan",false,confirm,(void *)1);
+    cc_button(panel,NULL,"Mercedes Universal XXL",false,confirm,(void *)1);
     cc_button(panel,NULL,"W251: 500 kbit/s bestätigt",false,confirm,(void *)2);
     info=cc_label(panel,&cc_body,CC_COL_TEXT,"Mercedes Universal · JSON intern");
     lv_obj_t *note=cc_notice(panel,CC_ICON_INFO,
-        "Kein Vollscan aller Steuergeräte. UDS/KWP ohne belegte Zieladressen werden nicht gesendet. USB: ToCa-Export.html. Max. 8 Berichte; kein automatisches Überschreiben.",false);
+        "XXL: OBD, UDS und KWP über CAN. Keine Schreibdienste. USB: ToCa-Export.html. Max. 8 Berichte; kein automatisches Überschreiben.",false);
     lv_obj_set_width(note,lv_pct(100));
     unsigned ids[8];
     unsigned n=diag_ids(ids);

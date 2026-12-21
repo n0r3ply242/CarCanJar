@@ -1,3 +1,7 @@
+## T1.0.1
+
+\`cc_mercedes/mb_xxl\` besitzt Scanplan, Adressdaten und parser. CAN-Treiber arbeitet exklusiv im Scanner-Task; UI liest eine gesperrte Momentaufnahme. Gemeinsame LVGL-Fortschrittsansicht für Simulator und Firmware. Hardwarebasis unverändert.
+
 # Architektur
 
 ```

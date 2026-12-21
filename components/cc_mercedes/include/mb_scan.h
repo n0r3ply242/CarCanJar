@@ -1,6 +1,7 @@
 #pragma once
 #include "obd.h"
 #include "cc_can_types.h"
+#include "mb_xxl.h"
 
 #define MB_RATES 7
 #define MB_IDS 512
@@ -15,6 +16,7 @@ typedef struct {
 typedef struct {
     mb_passive passive[MB_RATES];
     obd_scan obd;
+    xxl_plan xxl;
     unsigned id, phase;
     uint32_t active_rate, duration_ms;
     bool complete, aborted, confirmed_w251;

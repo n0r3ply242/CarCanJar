@@ -70,7 +70,8 @@ jobs:
           sudo cp build/carcanjar_v${V}_merged.bin build/carcanjar.bin \
                   build/bootloader/bootloader.bin build/partition_table/partition-table.bin \
                   build/flash_args dist/
-          sudo cp docs/T1.0.0-TEST.md docs/VERSIONING.md docs/SCAN_PROCEDURE.md docs/FLASHING.md docs/W251.md docs/V0.4.0-*.md docs/THIRD_PARTY.md CHANGELOG.md tools/ToCa-Export.html dist/
+          sudo cp docs/T1.0.1-TEST.md docs/CAN_DATABASE.md docs/VERSIONING.md docs/SCAN_PROCEDURE.md docs/FLASHING.md docs/W251.md docs/V0.4.0-*.md docs/THIRD_PARTY.md CHANGELOG.md tools/ToCa-Export.html dist/
+          sudo cp docs/T1.0.1-TEST.md dist/TEST_REPORT.md
           sudo chown -R "$(id -u)" dist
           if [[ "$V" == T* ]]; then mv "dist/carcanjar_v${V}_merged.bin" "dist/CarCanJar-${V}-merged.bin"; fi
           (cd dist && sha256sum *.bin > SHA256SUMS.txt)
@@ -82,7 +83,7 @@ jobs:
           path: dist/
 
       - name: Release-Text aus CHANGELOG
-        if: github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/T1.0.0' && steps.ver.outputs.fw == 'T1.0.0')
+        if: github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/T1.0.1' && steps.ver.outputs.fw == 'T1.0.1')
         run: |
           V=${{ steps.ver.outputs.fw }}
           awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
@@ -101,16 +102,16 @@ jobs:
           EOT
 
       - name: GitHub-Pre-Release anlegen
-        if: github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/T1.0.0' && steps.ver.outputs.fw == 'T1.0.0')
+        if: github.ref_type == 'tag' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'test/T1.0.1' && steps.ver.outputs.fw == 'T1.0.1')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="$GITHUB_REF_NAME"
           TARGET="$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            TAG="T1.0.0"
+            TAG="T1.0.1"
             TARGET="${{ github.event.pull_request.head.sha }}"
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/T1.0.0" --jq .object.sha)" = "$TARGET"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/T1.0.1" --jq .object.sha)" = "$TARGET"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG existiert bereits; keine Assets überschreiben."

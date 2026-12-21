@@ -1,3 +1,7 @@
+# T1.0.1 – Mercedes Universal XXL
+
+Read-only Scanner, 59 Referenzpaare, 256 29-Bit-Zielwerte im Plan, Hochkant-Fortschritt und interner JSON-Export. [Scanablauf](docs/SCAN_PROCEDURE.md), [Teststatus](docs/T1.0.1-TEST.md).
+
 # CarCanJar T1.0.0 · Testlinie
 
 [Versionierung](docs/VERSIONING.md) · [Scanablauf](docs/SCAN_PROCEDURE.md) · [Datenquellen](docs/CAN_DATABASE.md) · [Teststatus](docs/T1.0.0-TEST.md)

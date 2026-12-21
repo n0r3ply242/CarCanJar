@@ -4,11 +4,53 @@
 #include "diagnosis.h"
 #include "cc_hal.h"
 #include <stdlib.h>
+#include "esp_task_wdt.h"
 static atomic_flag owner = ATOMIC_FLAG_INIT;
 static atomic_bool scanning;
 static atomic_bool cancelled;
 static atomic_uint progress;
 static atomic_bool transport_fault;
+static portMUX_TYPE view_mux=portMUX_INITIALIZER_UNLOCKED;
+static diag_view view;
+static int64_t begun,deadline;
+static bool watched;
+static bool alive(void) {
+    if(watched) esp_task_wdt_reset();
+    return !cancelled && esp_timer_get_time()<deadline;
+}
+uint32_t diag_estimate(bool active,unsigned *requests) {
+    unsigned n=active?10+2*xxl_ref_count+768:0;
+    if(requests)*requests=n+(active?XXL_DETAIL_COUNT:0);
+    return 7*XXL_PASSIVE_MS+XXL_SETUP_MS+XXL_SAVE_MS*(10+(n+XXL_BATCH-1)/XXL_BATCH)+n*XXL_STEP_MS+(active?XXL_DETAIL_COUNT*XXL_DETAIL_MS:0);
+}
+void diag_snapshot(diag_view *v) {
+    taskENTER_CRITICAL(&view_mux); *v=view; taskEXIT_CRITICAL(&view_mux);
+    if(scanning&&begun) v->elapsed_ms=(uint32_t)((esp_timer_get_time()-begun)/1000);
+    v->remaining_ms=v->elapsed_ms<v->max_ms?v->max_ms-v->elapsed_ms:0;
+}
+static void view_step(unsigned phase,uint32_t rate,const xxl_row *r) {
+    taskENTER_CRITICAL(&view_mux);
+    view.phase=phase;view.rate=rate;
+    view.tx=r?r->tx:0;view.rx=r?r->rx:0;view.extended=r?r->extended:false;view.protocol=r?r->protocol:0;
+    taskEXIT_CRITICAL(&view_mux);
+}
+static void view_count(const xxl_row *r) {
+    taskENTER_CRITICAL(&view_mux);
+    view.done++;
+    if(r) {
+        if(r->status==XXL_POSITIVE)view.positive++;
+        else if(r->status==XXL_NEGATIVE)view.negative++;
+        else if(r->status==XXL_TIMEOUT||r->status==XXL_PENDING_TIMEOUT)view.timeouts++;
+        else if(!r->sent)view.skipped++;
+    }
+    taskEXIT_CRITICAL(&view_mux);
+}
+static void view_frame(const twai_message_t *m) {
+    taskENTER_CRITICAL(&view_mux);
+    view.live_id=m->identifier;view.live_ext=m->extd;view.dlc=m->data_length_code>8?8:m->data_length_code;
+    memcpy(view.bytes,m->data,view.dlc);view.frames++;
+    taskEXIT_CRITICAL(&view_mux);
+}
 unsigned diag_progress(void) { return progress; }
 
 esp_err_t cc_can_start(uint32_t rate)
@@ -41,7 +83,7 @@ static bool healthy(void)
 /* Only functional read queries or flow control for an accepted response. */
 static bool send_read(unsigned q, unsigned responder)
 {
-    if (cancelled || !healthy()) return false;
+    if (!alive() || !healthy()) return false;
     twai_message_t msg = {.identifier=0x7df, .data_length_code=8};
     msg.ss = 1;
     if (responder) {
@@ -51,6 +93,7 @@ static bool send_read(unsigned q, unsigned responder)
         msg.data[2] = 5;
     } else if (!obd_request(q,msg.data)) return false;
     uint32_t flags = 0;
+    twai_read_alerts(&flags,0);
     return twai_transmit(&msg,0)==ESP_OK &&
            twai_read_alerts(&flags,pdMS_TO_TICKS(100))==ESP_OK &&
            flags == TWAI_ALERT_TX_SUCCESS && healthy();
@@ -59,6 +102,7 @@ static bool send_read(unsigned q, unsigned responder)
 static void interrogate(obd_scan *scan)
 {
     for (unsigned q=0; q<QUERIES; q++) {
+        if(q) view_count(NULL);
         if (q>=TEMP && q<=SPEED) {
             bool freeze = false;
             for (int i=0;i<8;i++) {
@@ -78,7 +122,8 @@ static void interrogate(obd_scan *scan)
             }
             if (!exists) continue;
         }
-        if (cancelled) return;
+        if (!alive()) return;
+        twai_clear_receive_queue();
         if (!send_read(q,0)) {
             scan->fault="CAN-Sendefehler oder kein ACK. Verbindung prüfen.";
             return;
@@ -86,7 +131,7 @@ static void interrogate(obd_scan *scan)
         scan->attempted=q+1;
         scan->sent_mask|=1u<<q;
         int64_t start=esp_timer_get_time(), end=start+550000;
-        while (esp_timer_get_time()<end && !cancelled) {
+        while (esp_timer_get_time()<end && alive()) {
             twai_message_t m;
             if (!healthy()) {
                 scan->fault="CAN-Busfehler oder Empfangsverlust";
@@ -108,6 +153,7 @@ static void interrogate(obd_scan *scan)
                 if (end < start+1800000) end=start+1800000;
             }
             if (r->pending) end=start+5000000;
+            view_frame(&m);
         }
     }
 }
@@ -133,16 +179,13 @@ static bool open_bus(uint32_t rate,bool active)
     g.intr_flags=ESP_INTR_FLAG_IRAM;
 #endif
     twai_filter_config_t f=TWAI_FILTER_CONFIG_ACCEPT_ALL();
-    if (active) {
-        f.acceptance_code=0x7e8u<<21;
-        f.acceptance_mask=~(0x7f8u<<21);
-    }
+
     if (twai_driver_install(&g,&t,&f)!=ESP_OK) return false;
     if (twai_start()!=ESP_OK) { transport_fault=twai_driver_uninstall()!=ESP_OK; return false; }
     taskENTER_CRITICAL(&s_mux);
     s_stats.listen_only=!active;
     s_stats.bitrate=rate;
-    s_stats.state_text=active?"OBD-Leseabfrage":"Passiver Bitratenscan";
+    s_stats.state_text=active?"XXL-Leseabfrage":"Passiver Bitratenscan";
     taskEXIT_CRITICAL(&s_mux);
     return true;
 }
@@ -164,13 +207,14 @@ static bool observe(mb_passive *p)
     if (!scan_timing(p->rate,&t)) { p->status=MB_UNSUPPORTED; return true; }
     if (!open_bus(p->rate,false)) { p->status=MB_ERROR; return false; }
     int64_t end=esp_timer_get_time()+2500000;
-    while (!cancelled && esp_timer_get_time()<end) {
+    while (alive() && esp_timer_get_time()<end) {
         twai_message_t m;
         if (twai_receive(&m,pdMS_TO_TICKS(20))!=ESP_OK) continue;
         if (m.rtr || m.data_length_code>8) continue;
         cc_frame_t f={.id=m.identifier,.dlc=m.data_length_code,.flags=m.extd?CC_FRAME_FLAG_EXT:0};
         memcpy(f.data,m.data,f.dlc);
         mb_capture(p,&f);
+        view_frame(&m);
     }
     twai_status_info_t st;
     bool have=twai_get_status_info(&st)==ESP_OK;
@@ -183,58 +227,183 @@ static bool observe(mb_passive *p)
     return close_bus();
 }
 
-typedef struct { mb_scan scan; bool active; } job;
-static void diag_worker(void *arg)
-{
-    job *j=arg;
-    mb_scan *s=&j->scan;
-    uint32_t restore=s_stats.bitrate;
-    if (!restore) restore=500000;
-    bool restore_ok=passive_stop()==ESP_OK;
-    int64_t start=esp_timer_get_time();
-    if (!restore_ok) s->fault="CAN stop failed";
-    if (!diag_store(s)) s->fault="Initial report storage failed";
-    for (unsigned i=0;restore_ok && !s->fault && !cancelled && i<MB_RATES;i++) {
-        progress=i+1; s->phase=i+1;
-        if (!observe(&s->passive[i])) { restore_ok=false; s->fault="CAN driver error"; }
-        s->duration_ms=(uint32_t)((esp_timer_get_time()-start)/1000);
-        if (!diag_store(s)) s->fault="Internal storage write failed";
+static bool transmit(uint32_t id,bool ext,const uint8_t *d,int64_t end) {
+    if(!alive()||!healthy()||esp_timer_get_time()+100000>end)return false;
+    twai_message_t m={.identifier=id,.data_length_code=8,.extd=ext,.ss=1};
+    memcpy(m.data,d,8);
+    uint32_t alerts=0;
+    /* Discard stale alerts while still validating status. */
+    twai_read_alerts(&alerts,0);
+    return twai_transmit(&m,0)==ESP_OK&&twai_read_alerts(&alerts,pdMS_TO_TICKS(100))==ESP_OK&&alerts==TWAI_ALERT_TX_SUCCESS&&healthy();
+}
+static bool collision(const mb_scan *s,const xxl_row *r) {
+    for(unsigned i=0;i<MB_RATES;i++){
+        const mb_passive *p=&s->passive[i];
+        if(p->rate!=s->active_rate)continue;
+        if(p->overflow) return true;
+        for(unsigned j=0;j<p->n;j++)if(p->ids[j].id==r->tx&&!!(p->ids[j].flags&CC_FRAME_FLAG_EXT)==!!r->extended)return true;
     }
-    if (restore_ok && !s->fault && !cancelled && j->active) {
-        progress=MB_RATES+1; s->phase=MB_RATES+1;
-        s->active_rate=mb_select_rate(s);
-        if (!s->active_rate) s->fault="No confirmed OBD bus parameters; passive results only";
-        else if (!open_bus(s->active_rate,true)) { s->fault="OBD driver start failed"; restore_ok=!transport_fault; }
+    return false;
+}
+static uint32_t pick_rate(const mb_scan *s) {
+    uint32_t rate=0;
+    for(unsigned i=0;i<MB_RATES;i++){
+        const mb_passive *p=&s->passive[i];
+        if(p->status==MB_ERROR&&(p->frames||(s->confirmed_w251&&p->rate==500000)))return 0;
+        if(p->status==MB_OBSERVED){if(rate&&rate!=p->rate)return 0;rate=p->rate;}
+    }
+    if(s->confirmed_w251)return !rate||rate==500000?500000:0;
+    return rate==250000||rate==500000?rate:0;
+}
+static bool receive_id(const xxl_row *r,const twai_message_t *m) {
+    if(m->rtr||m->extd!=r->extended||m->data_length_code>8)return false;
+    if(!r->functional)return m->identifier==r->rx;
+    return r->extended?(m->identifier&0x1fffff00u)==0x18daf100u&&!xxl_is_reserved(m->identifier&255):m->identifier>=0x7e8&&m->identifier<=0x7ef;
+}
+static bool probe(mb_scan *s,xxl_row *row) {
+    xxl_plan *p=&s->xxl;
+    uint8_t req[8],fc[8]={0x30,0,5};
+    if(row->status==XXL_RESERVED)return true;
+    if(!xxl_request(row,req)){row->status=XXL_UNSUPPORTED;return true;}
+    if(collision(s,row)){row->status=XXL_COLLISION;return true;}
+    xxl_reply reply={0};
+    unsigned group=row->extended?1:0;
+    xxl_reply replies[XXL_FUNC_MAX]={0};
+    twai_clear_receive_queue();
+    int64_t start=esp_timer_get_time(),end=start+(XXL_STEP_MS-50)*1000;
+    if(end>deadline)end=deadline;
+    if(!transmit(row->tx,row->extended,req,end)){row->status=XXL_BUS_ERROR;return false;}
+    row->sent=true;
+    bool ok=true;
+    while(alive()&&esp_timer_get_time()<end){
+        if(!healthy()){ok=false;break;}
+        twai_message_t m;
+        if(twai_receive(&m,pdMS_TO_TICKS(10))!=ESP_OK)continue;
+        view_frame(&m);
+        if(!receive_id(row,&m))continue;
+        if(row->functional){
+            unsigned i=0;while(i<p->func_n[group]&&p->functional[group][i].rx!=m.identifier)i++;
+            if(i==XXL_FUNC_MAX){p->truncated=true;continue;}
+            if(i==p->func_n[group]){
+                p->func_n[group]++;
+                p->functional[group][i]=*row;
+                p->functional[group][i].rx=m.identifier;
+            }
+            xxl_feed(&replies[i],row,m.data,m.data_length_code,(unsigned)((esp_timer_get_time()-start)/1000));
+        }else{
+            if(xxl_feed(&reply,row,m.data,m.data_length_code,(unsigned)((esp_timer_get_time()-start)/1000))&&
+               !transmit(row->tx,row->extended,fc,end)){ok=false;break;}
+            if(reply.status==XXL_POSITIVE||reply.status==XXL_NEGATIVE||reply.status==XXL_INVALID)break;
+        }
+    }
+    if(row->functional){
+        row->status=XXL_TIMEOUT;
+        for(unsigned i=0;i<p->func_n[group];i++){
+            xxl_finish(p,&p->functional[group][i],&replies[i]);
+            if(p->functional[group][i].status==XXL_POSITIVE)row->status=XXL_POSITIVE;
+            else if(row->status!=XXL_POSITIVE&&p->functional[group][i].status==XXL_NEGATIVE)row->status=XXL_NEGATIVE;
+        }
+    }else xxl_finish(p,row,&reply);
+    if(!ok)row->status=XXL_BUS_ERROR;
+    else if(cancelled)row->status=XXL_ABORTED;
+    /* Guard against delayed responses crossing between adjacent requests. */
+    vTaskDelay(pdMS_TO_TICKS(50));
+    return ok;
+}
+typedef struct { mb_scan scan; bool active; } job;
+static bool save_checkpoint(mb_scan *s) {
+    s->duration_ms=(uint32_t)((esp_timer_get_time()-begun)/1000);
+    if(watched)esp_task_wdt_reset();
+    bool ok=diag_store(s);
+    if(watched)esp_task_wdt_reset();
+    if(!ok)s->fault="Internal storage write failed";
+    return ok;
+}
+static void diag_worker(void *arg) {
+    job *j=arg;mb_scan *s=&j->scan;
+    uint32_t restore=s_stats.bitrate?s_stats.bitrate:500000;
+    begun=esp_timer_get_time();deadline=begun+(int64_t)view.max_ms*1000;
+    watched=esp_task_wdt_add(NULL)==ESP_OK;
+    bool restore_ok=passive_stop()==ESP_OK;
+    if(!restore_ok)s->fault="CAN stop failed";
+    save_checkpoint(s);
+    for(unsigned i=0;restore_ok&&!s->fault&&alive()&&i<MB_RATES;i++){
+        progress=i+1;s->phase=i+1;view_step(1,s->passive[i].rate,NULL);
+        if(!observe(&s->passive[i])){restore_ok=false;s->fault="CAN driver error";}
+        view_count(NULL);save_checkpoint(s);
+    }
+    if(j->active&&restore_ok&&!s->fault&&alive()){
+        s->active_rate=pick_rate(s);
+        if(!s->active_rate){
+            for(unsigned i=0;i<s->xxl.n;i++){
+                xxl_row *r=&s->xxl.rows[i];if(r->status==XXL_NOT_TESTED)r->status=XXL_NO_RATE;
+                s->xxl.done++;view_count(r);
+            }
+            s->fault="No confirmed diagnostic CAN rate";
+        }else if(!open_bus(s->active_rate,true)){s->fault="Diagnostic driver start failed";restore_ok=!transport_fault;}
         else {
-            interrogate(&s->obd);
-            restore_ok=close_bus();
+            bool opened=true;
+            for(unsigned i=0;i<s->xxl.n&&alive()&&!s->fault;i++){
+                xxl_row *r=&s->xxl.rows[i];view_step(2,s->active_rate,r);
+                if(!probe(s,r)){
+                    /* Never continue active traffic after a bus error. Reobserve
+                       passively, store the fault and leave all remaining probes untested. */
+                    s->fault="CAN error: active scan stopped";
+                }
+                s->xxl.done++;view_count(r);
+                if((i+1)%XXL_BATCH==0&&!s->fault){
+                    restore_ok=close_bus();opened=false;
+                    if(!restore_ok){s->fault="CAN stop failed before checkpoint";break;}
+                    if(!save_checkpoint(s)||!alive())break;
+                    if(!open_bus(s->active_rate,true)){s->fault="CAN restart after checkpoint failed";break;}
+                    opened=true;
+                }
+            }
+            if(opened&&alive()&&!s->fault&&s->xxl.rows[0].status==XXL_POSITIVE){
+                xxl_row detail={.tx=0x7df,.protocol=XXL_OBD};
+                view_step(3,s->active_rate,&detail);
+                interrogate(&s->obd);
+                view_count(NULL);
+                if(s->obd.fault)s->fault=s->obd.fault;
+            }else if(!s->fault&&alive()){
+                for(unsigned q=0;q<XXL_DETAIL_COUNT;q++)view_count(NULL);
+            }
+            if(opened)restore_ok=close_bus();
+            if(s->fault&&restore_ok&&!cancelled&&esp_timer_get_time()<deadline){
+                mb_passive *recheck=heap_caps_calloc(1,sizeof(*recheck),MALLOC_CAP_8BIT|MALLOC_CAP_SPIRAM);
+                if(recheck){recheck->rate=s->active_rate;view_step(1,recheck->rate,NULL);restore_ok=observe(recheck);free(recheck);}
+            }
         }
     }
     s->aborted=cancelled;
-    s->duration_ms=(uint32_t)((esp_timer_get_time()-start)/1000);
-    if (!restore_ok || transport_fault || passive_start(restore)!=ESP_OK) {
-        transport_fault=true; s->fault="CAN restart failed; disconnect and restart";
-    }
-    s->complete=true;
-    progress=MB_RATES+2;
-    diag_store(s);
-    free(j);
-    atomic_flag_clear(&owner);
-    scanning=false;
-    vTaskDelete(NULL);
+    if(!s->aborted&&esp_timer_get_time()>=deadline)s->fault="Global scan deadline reached";
+    if(!restore_ok||transport_fault||passive_start(restore)!=ESP_OK){transport_fault=true;s->fault="CAN restart failed; disconnect and restart";}
+    s->complete=!s->aborted&&!s->fault;
+    view_step(4,restore,NULL);
+    bool stored=save_checkpoint(s);
+    taskENTER_CRITICAL(&view_mux);view.elapsed_ms=s->duration_ms;taskEXIT_CRITICAL(&view_mux);
+    if(stored&&s->complete)view_count(NULL);
+    if(watched)esp_task_wdt_delete(NULL);
+    watched=false;progress=MB_RATES+2;
+    free(j);atomic_flag_clear(&owner);scanning=false;vTaskDelete(NULL);
 }
-bool diag_start(bool active,bool confirmed_w251)
-{
-    if (transport_fault || scanning || atomic_flag_test_and_set(&owner)) return false;
+bool diag_start(bool active,bool confirmed_w251) {
+    if(transport_fault||scanning||atomic_flag_test_and_set(&owner))return false;
     unsigned id=diag_reserve();
     job *j=id?heap_caps_calloc(1,sizeof(*j),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT):NULL;
-    cancelled=false; progress=0; scanning=true;
-    if (j) {
-        j->active=active; j->scan.confirmed_w251=confirmed_w251; j->scan.id=id;
-        for (unsigned i=0;i<MB_RATES;i++) j->scan.passive[i].rate=mb_rates[i];
+    cancelled=false;progress=0;begun=0;
+    if(j){
+        j->active=active;j->scan.confirmed_w251=confirmed_w251;j->scan.id=id;
+        xxl_init(&j->scan.xxl,active);
+        taskENTER_CRITICAL(&view_mux);
+        memset(&view,0,sizeof view);view.max_ms=xxl_budget(&j->scan.xxl);
+        view.total=MB_RATES+j->scan.xxl.n+(active?XXL_DETAIL_COUNT:0)+1;
+        taskEXIT_CRITICAL(&view_mux);
+        for(unsigned i=0;i<MB_RATES;i++)j->scan.passive[i].rate=mb_rates[i];
         int h,m,s,d,mo,y;
-        if (cc_hal_get_time(&h,&m,&s,&d,&mo,&y)) cc_time_text(j->scan.timestamp,sizeof(j->scan.timestamp));
-        if (xTaskCreatePinnedToCore(diag_worker,"mb_read",12288,j,6,NULL,0)==pdPASS) return true;
+        if(cc_hal_get_time(&h,&m,&s,&d,&mo,&y))cc_time_text(j->scan.timestamp,sizeof(j->scan.timestamp));
+        scanning=true;
+        if(xTaskCreatePinnedToCore(diag_worker,"mb_read",16384,j,6,NULL,0)==pdPASS)return true;
     }
-    free(j); scanning=false; atomic_flag_clear(&owner); return false;
+    free(j);scanning=false;atomic_flag_clear(&owner);return false;
 }

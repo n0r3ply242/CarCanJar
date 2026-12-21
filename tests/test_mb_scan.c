@@ -39,7 +39,7 @@ int main(void)
     assert(mb_json(&s,json,20)==0);
     assert(mb_json(&s,json,sizeof(json)));
     assert(strstr(json,"P0299") && strstr(json,"negative_response") && strstr(json,"aborted"));
-    assert(strstr(json,"not_tested_no_verified_target"));
+    assert(strstr(json,"see_rows_shared_service_22_not_unique"));
     puts(json);
     /* Worst-case passive table plus large OBD replies must fit. */
     memset(&s,0,sizeof s);
@@ -55,6 +55,30 @@ int main(void)
     for(unsigned q=0;q<QUERIES;q++) for(unsigned i=0;i<8;i++){
         s.obd.replies[q][i].need=512;s.obd.replies[q][i].used=512;
     }
-    assert(mb_json(&s,json,sizeof json));
+    xxl_init(&s.xxl,true);
+    assert(xxl_ref_count==59 && s.xxl.n==896);
+    unsigned reserved=0;
+    for(unsigned i=0;i<s.xxl.n;i++){
+        xxl_row *r=&s.xxl.rows[i];uint8_t req[8];
+        if(r->status==XXL_RESERVED){reserved++;assert(!xxl_request(r,req));continue;}
+        assert(xxl_request(r,req));
+        xxl_reply rep={.status=XXL_POSITIVE,.used=512};
+        xxl_finish(&s.xxl,r,&rep);
+    }
+    assert(reserved==51 && s.xxl.truncated && s.xxl.pool_used==XXL_POOL);
+    size_t bytes=mb_json(&s,json,sizeof json);assert(bytes);
+    fprintf(stderr,"Worst-case JSON: %zu bytes\n",bytes);
+    xxl_row r={.tx=0x18da10f1,.rx=0x18daf110,.extended=1,.protocol=XXL_UDS};
+    xxl_reply q={0};
+    assert(!xxl_feed(&q,&r,(uint8_t[]){3,0x7f,0x22,0x78},4,10)&&q.pending);
+    assert(!xxl_feed(&q,&r,(uint8_t[]){4,0x62,0xf1,0x91,1},5,20)&&q.pending);
+    assert(xxl_feed(&q,&r,(uint8_t[]){0x10,0x0a,0x62,0xf1,0x90,1,2,3},8,30));
+    assert(!xxl_feed(&q,&r,(uint8_t[]){0x21,4,5,6,7},5,40)&&q.status==XXL_POSITIVE&&q.used==10);
+    memset(&q,0,sizeof q);
+    assert(xxl_feed(&q,&r,(uint8_t[]){0x10,0x0a,0x62,0xf1,0x90,1,2,3},8,30));
+    assert(!xxl_feed(&q,&r,(uint8_t[]){0x22,4,5,6,7},5,40)&&q.status==XXL_INVALID);
+    r.protocol=XXL_KWP;memset(&q,0,sizeof q);
+    assert(!xxl_feed(&q,&r,(uint8_t[]){3,0x5a,0x90,1},4,10)&&q.status==XXL_POSITIVE);
+    r.tx=0x123;uint8_t req[8];assert(!xxl_request(&r,req));
     return 0;
 }
