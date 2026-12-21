@@ -19,7 +19,7 @@ static cc_frame_t *s_ring;                 /* PSRAM */
 static volatile uint32_t s_wr;             /* monotoner Schreibindex */
 static cc_sniffer_table_t *s_table;        /* PSRAM */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-static TaskHandle_t s_task;
+static volatile TaskHandle_t s_task;
 static volatile bool s_running;
 static volatile bool s_stop_req;
 
@@ -142,14 +142,15 @@ static void rx_task(void *arg)
     vTaskDelete(NULL);
 }
 
-esp_err_t cc_can_start(uint32_t bitrate)
+static esp_err_t passive_stop(void);
+static esp_err_t passive_start(uint32_t bitrate)
 {
     esp_err_t err = cc_can_init();
     if (err != ESP_OK) {
         return err;
     }
     if (s_running) {
-        cc_can_stop();
+        if (passive_stop()!=ESP_OK) return ESP_FAIL;
     }
     twai_timing_config_t t;
     if (!timing_for(bitrate, &t)) {
@@ -175,18 +176,24 @@ esp_err_t cc_can_start(uint32_t bitrate)
         return err;
     }
     taskENTER_CRITICAL(&s_mux);
+    s_stats.listen_only = true;
     s_stats.running = true;
     s_stats.bitrate = bitrate;
     s_stats.state_text = "Aktiv (Listen-only)";
     taskEXIT_CRITICAL(&s_mux);
     s_stop_req = false;
     s_running = true;
-    xTaskCreatePinnedToCore(rx_task, "can_rx", RX_TASK_STACK, NULL, RX_TASK_PRIO, &s_task, RX_TASK_CORE);
+    TaskHandle_t handle=NULL;
+    if (xTaskCreatePinnedToCore(rx_task, "can_rx", RX_TASK_STACK, NULL, RX_TASK_PRIO, &handle, RX_TASK_CORE)!=pdPASS) {
+        passive_stop();
+        return ESP_ERR_NO_MEM;
+    }
+    s_task=handle;
     ESP_LOGI(TAG, "CAN gestartet: %lu bit/s, LISTEN-ONLY, TX=%d RX=%d", (unsigned long)bitrate, TOCA_CAN_TX, TOCA_CAN_RX);
     return ESP_OK;
 }
 
-esp_err_t cc_can_stop(void)
+static esp_err_t passive_stop(void)
 {
     if (!s_running) {
         return ESP_OK;
@@ -195,8 +202,7 @@ esp_err_t cc_can_stop(void)
     for (int i = 0; i < 40 && s_task; i++) {
         vTaskDelay(pdMS_TO_TICKS(10));
     }
-    twai_stop();
-    twai_driver_uninstall();
+    if (s_task || twai_stop()!=ESP_OK || twai_driver_uninstall()!=ESP_OK) return ESP_FAIL;
     s_running = false;
     taskENTER_CRITICAL(&s_mux);
     s_stats.running = false;
@@ -314,3 +320,5 @@ uint32_t cc_can_copy_recent(cc_frame_t *out, uint32_t max)
     }
     return n;
 }
+
+#include "diagnosis.inc"

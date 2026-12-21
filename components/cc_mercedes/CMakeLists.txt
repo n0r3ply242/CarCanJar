@@ -1,0 +1,7 @@
+if(ESP_PLATFORM)
+    idf_component_register(SRCS mb_scan.c mb_xxl.c INCLUDE_DIRS include REQUIRES cc_core)
+else()
+    add_library(cc_mercedes STATIC mb_scan.c mb_xxl.c)
+    target_include_directories(cc_mercedes PUBLIC include)
+    target_link_libraries(cc_mercedes PUBLIC cc_core)
+endif()

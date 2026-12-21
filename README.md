@@ -1,9 +1,27 @@
+# T1.0.1 – Mercedes Universal XXL
+
+Read-only Scanner, 59 Referenzpaare, 256 29-Bit-Zielwerte im Plan, Hochkant-Fortschritt und interner JSON-Export. [Scanablauf](docs/SCAN_PROCEDURE.md), [Teststatus](docs/T1.0.1-TEST.md).
+
+# CarCanJar T1.0.0 · Testlinie
+
+[Versionierung](docs/VERSIONING.md) · [Scanablauf](docs/SCAN_PROCEDURE.md) · [Datenquellen](docs/CAN_DATABASE.md) · [Teststatus](docs/T1.0.0-TEST.md)
+
+Core V0.4.0 (Hochformat). Nur Universal, Sniffer und Einstellungen sichtbar. Noch keine Fahrzeugabnahme.
+
+## V0.4.0 · bisheriger Stand
+
+480 × 800, WLAN-Profile, RTC und Netzwerkzeit. W251 mit bestätigter OBD-Leseabfrage. Keine Steuergeräte-Schreibfunktionen. [Abnahme und offene Phasen](docs/V0.4.0-TEST.md) · [Flashen](docs/FLASHING.md)
+
+## Bisherige Versionen
+
 # CarCanJar
 
 Eigenständiges Fahrzeugdiagnose- und CAN-Analysesystem für Mercedes-Fahrzeuge (W639, W251) und Universal-OBD2
 auf dem **Waveshare ESP32-S3-Touch-LCD-4.3B(-BOX)** (Codename **ToCa**).
 
-> Status: **V0.1.0** – Grundsystem. CAN ausschließlich **passiv (Listen-only)**. Keine Sendefunktion in der Firmware.
+> **V0.3.0 W251** · [Diagnose und USB-Export](docs/W251.md) · [WLAN und SD](docs/TOCA.md)
+
+
 
 ![Hauptmenü](docs/screenshots/02_hauptmenue.png)
 
@@ -43,7 +61,7 @@ Architektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · CAN: [docs/CAN.md](
 
 ## Sicherheitsregeln
 
-- CAN läuft immer im **Listen-only-Modus** (kein ACK, keine Error-Frames, kein Senden).
+- CAN startet passiv. Nur der bestätigte W251-Scan sendet begrenzte OBD-Leseanfragen und ISO-TP-Flusskontrolle.
 - Fahrzeugdiagnose und Prüfstandfunktionen sind getrennt; Replay/Steuerung nur später, nur am isolierten Prüfstand.
 - Keine erfundenen Hardware- oder Fahrzeugdaten. Simulationsdaten sind gekennzeichnet (`SIM`).
 - Keine API-Schlüssel, Zugangsdaten oder privaten Fahrzeugdaten im Repository.

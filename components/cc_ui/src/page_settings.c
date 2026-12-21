@@ -14,8 +14,8 @@ static struct {
 
 static lv_obj_t *setting_row(lv_obj_t *parent, const char *icon, const char *name, const char *note)
 {
-    lv_obj_t *r = lv_obj_create(parent);
-    lv_obj_set_size(r, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_t *r = cc_card(parent,0,0);
+    lv_obj_set_size(r,lv_pct(100),LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(r, 68, 0);
     lv_obj_set_style_bg_color(r, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(r, CC_COL_BORDER, 0);
@@ -23,14 +23,14 @@ static lv_obj_t *setting_row(lv_obj_t *parent, const char *icon, const char *nam
     lv_obj_set_style_pad_all(r, 10, 0);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *ic = cc_label(r, &cc_font_24, CC_COL_ACCENT, icon);
-    lv_obj_align(ic, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t *n = cc_label(r, &cc_font_18, CC_COL_TEXT, name);
-    lv_obj_align(n, LV_ALIGN_TOP_LEFT, 44, note ? 0 : 12);
+    (void)ic;
+    lv_obj_t *n = cc_label(r, &cc_body, CC_COL_TEXT, name);
+    (void)n;
     if (note) {
-        lv_obj_t *t = cc_label(r, &cc_font_14, CC_COL_TEXT2, note);
-        lv_obj_set_width(t, 330);
+        lv_obj_t *t = cc_label(r, &cc_font_24, CC_COL_TEXT2, note);
+        lv_obj_set_width(t,lv_pct(100));
         lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_align(t, LV_ALIGN_TOP_LEFT, 44, 26);
+    (void)t;
     }
     return r;
 }
@@ -71,8 +71,8 @@ static void sd_cb(lv_event_t *e) { (void)e; cc_hal_sd_remount(); }
 static lv_obj_t *add_switch(lv_obj_t *row, bool on, lv_event_cb_t cb)
 {
     lv_obj_t *sw = lv_switch_create(row);
-    lv_obj_set_size(sw, 70, 38);
-    lv_obj_align(sw, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_size(sw,100,56);
+    (void)sw;
     lv_obj_set_style_bg_color(sw, CC_COL_SURFACE2, 0);
     lv_obj_set_style_bg_color(sw, CC_COL_ACCENT, LV_PART_INDICATOR | LV_STATE_CHECKED);
     if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
@@ -115,21 +115,24 @@ static void update(lv_timer_t *t)
 void page_settings_create(lv_obj_t *c)
 {
     lv_obj_t *col = cc_scroll_col(c);
+#ifdef ESP_PLATFORM
+    cc_button(col, CC_ICON_WIFI, "WLAN einrichten", false, extra_open, (void *)CC_PAGE_WIFI);
+#endif
     lv_obj_t *r;
 
     r = setting_row(col, CC_ICON_CAR, "Fahrzeugprofil", g_cc.vehicle ? g_cc.vehicle->title : "nicht gewählt");
     lv_obj_t *b = cc_button(r, CC_ICON_RIGHT, "Ändern", false, vehicle_cb, NULL);
-    lv_obj_set_width(b, 160);
-    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_width(b,lv_pct(100));
+    (void)b;
 
-    r = setting_row(col, CC_ICON_SNIFFER, "CAN-Bitrate", "Immer Listen-only (kein Senden, kein ACK). Startwert laut Profil, am Fahrzeug prüfen.");
+    r = setting_row(col, CC_ICON_SNIFFER, "CAN-Bitrate", "Passiv außer nach Freigabe der OBD-Leseabfrage.");
     lv_obj_t *dd = lv_dropdown_create(r);
     lv_dropdown_set_options(dd, "100 kbit/s\n125 kbit/s\n250 kbit/s\n500 kbit/s\n800 kbit/s\n1000 kbit/s");
     for (uint32_t i = 0; i < N_BITRATES; i++) {
         if (s_bitrates[i] == g_cc.settings.can_bitrate) lv_dropdown_set_selected(dd, i);
     }
-    lv_obj_set_size(dd, 190, 48);
-    lv_obj_align(dd, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_size(dd,lv_pct(100),68);
+    (void)dd;
     lv_obj_add_event_cb(dd, bitrate_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
     r = setting_row(col, CC_ICON_SUN, "Display-Beleuchtung",
@@ -139,8 +142,8 @@ void page_settings_create(lv_obj_t *c)
     r = setting_row(col, CC_ICON_SD, "SD-Karte", "");
     T.l_sd = lv_obj_get_child(r, 2);
     b = cc_button(r, CC_ICON_RESET, "Neu einbinden", false, sd_cb, NULL);
-    lv_obj_set_width(b, 200);
-    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_set_width(b,lv_pct(100));
+    (void)b;
 
     r = setting_row(col, CC_ICON_USB, "USB: CAN-Frames ausgeben", "Textausgabe empfangener Frames auf der USB-Konsole (USB-Serial-JTAG).");
     add_switch(r, g_cc.settings.usb_can_stream, usb_cb);
@@ -148,12 +151,15 @@ void page_settings_create(lv_obj_t *c)
     r = setting_row(col, CC_ICON_BUG, "Debug-Ausgaben", "Ausführliche Protokollausgabe auf USB.");
     add_switch(r, g_cc.settings.debug_log, dbg_cb);
 
-    cc_feature_row(col, CC_ICON_WIFI, "WLAN", CC_FEAT_PLANNED, "Datenübertragung und Updates – folgt in einer späteren Version.");
-    cc_feature_row(col, CC_ICON_CALENDAR, "Datum und Uhrzeit", CC_FEAT_PLANNED, "RTC PCF85063A auf der Platine – Treiber folgt in V0.2.");
+    char stamp[88]="Zeit unbekannt";
+#ifdef ESP_PLATFORM
+    cc_time_text(stamp,sizeof(stamp));
+#endif
+    setting_row(col,CC_ICON_CALENDAR,"Datum und Uhrzeit",stamp);
 
     r = setting_row(col, CC_ICON_MEMORY, "System- und Speicherinformationen", NULL);
-    T.l_sys = cc_label(r, &cc_font_14, CC_COL_TEXT2, "");
-    lv_obj_align(T.l_sys, LV_ALIGN_TOP_LEFT, 44, 30);
+    T.l_sys = cc_label(r, &cc_font_24, CC_COL_TEXT2, "");
+    (void)T.l_sys;
 
     update(NULL);
     T.timer = lv_timer_create(update, 1000, NULL);

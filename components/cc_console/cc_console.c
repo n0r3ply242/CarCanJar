@@ -48,6 +48,7 @@ static void stream_task(void *arg)
     }
 }
 
+#include "reports.inc"
 static int cmd_info(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -66,7 +67,7 @@ static int cmd_can(int argc, char **argv)
     (void)argc; (void)argv;
     cc_can_stats_t s;
     cc_can_get_stats(&s);
-    printf("CAN %s, %" PRIu32 " bit/s, LISTEN-ONLY\n", s.state_text, s.bitrate);
+    printf("CAN %s, %" PRIu32 " bit/s\n", s.state_text, s.bitrate);
     printf("Frames %" PRIu64 " (Std %" PRIu64 ", Ext %" PRIu64 "), %" PRIu32 "/s, Last ~%.1f %%\n",
            s.rx_frames, s.rx_std, s.rx_ext, s.frames_per_s, (double)s.bus_load_pct);
     printf("IDs %" PRIu32 ", verloren HW %" PRIu32 ", Puffer %" PRIu32 ", Busfehler %" PRIu32 ", REC %" PRIu32 "\n",
@@ -123,7 +124,7 @@ static int cmd_sd(int argc, char **argv)
     return 0;
 }
 
-static int cmd_log_start(int argc, char **argv) { (void)argc; (void)argv; return cc_logger_start() ? 0 : 1; }
+static int cmd_log_start(int argc, char **argv) { (void)argc; (void)argv; return !diag_busy() && cc_logger_start() ? 0 : 1; }
 static int cmd_log_stop(int argc, char **argv) { (void)argc; (void)argv; cc_logger_stop(); return 0; }
 static int cmd_marker(int argc, char **argv) { return cc_logger_marker(argc > 1 ? argv[1] : "Marker") ? 0 : 1; }
 
@@ -141,6 +142,7 @@ esp_err_t cc_console_start(void)
 {
     esp_console_repl_t *repl = NULL;
     esp_console_repl_config_t rc = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
+    rc.task_stack_size = 8192;
     rc.prompt = "carcanjar>";
     rc.max_cmdline_length = 128;
     esp_console_dev_usb_serial_jtag_config_t dc = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
@@ -148,6 +150,7 @@ esp_err_t cc_console_start(void)
     if (err != ESP_OK) return err;
     esp_console_register_help_command();
     const esp_console_cmd_t cmds[] = {
+        { .command = "reports", .help = "Interne Scanberichte: reports [Nummer]", .func = cmd_reports },
         { .command = "info", .help = "Firmware- und Systeminfo", .func = cmd_info },
         { .command = "can", .help = "CAN-Status und Statistik", .func = cmd_can },
         { .command = "can_start", .help = "CAN starten (Listen-only): can_start <bit/s>", .func = cmd_can_start },

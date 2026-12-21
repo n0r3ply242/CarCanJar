@@ -1,3 +1,7 @@
+## T1.0.1
+
+\`cc_mercedes/mb_xxl\` besitzt Scanplan, Adressdaten und parser. CAN-Treiber arbeitet exklusiv im Scanner-Task; UI liest eine gesperrte Momentaufnahme. Gemeinsame LVGL-Fortschrittsansicht für Simulator und Firmware. Hardwarebasis unverändert.
+
 # Architektur
 
 ```
@@ -33,3 +37,6 @@ UI (`cc_ui`) spricht nur `cc_hal.h` an. Firmware (`main/cc_hal_esp.c` + Komponen
 
 ## Design
 Farben BG #090909, Fläche #171717, Akzent #DC2626, Text #FFFFFF, Graustufen – **kein Blau**. 800×480, Touchziele ≥ 56 px, Header 64 px. Schrift Montserrat (OFL), Icons Font Awesome Free 5.9.0 (CC BY 4.0), erzeugt mit `tools/fonts/gen_fonts.sh`.
+
+## 1.x
+Core und Diagnosedaten: siehe [VERSIONING.md](VERSIONING.md). Neuer report/parser-Kern in cc_mercedes, exklusiver Scan-Worker in cc_can.

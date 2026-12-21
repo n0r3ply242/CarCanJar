@@ -63,6 +63,11 @@ typedef struct {
 bool cc_hal_is_simulation(void);
 void cc_hal_get_sysinfo(cc_sysinfo_t *out);
 /** Lokale Uhrzeit, falls gesetzt. false = keine gültige Zeit (RTC noch nicht eingebunden). */
+#ifdef ESP_PLATFORM
+void cc_clock_init(void);
+void cc_clock_online(void);
+void cc_time_text(char *dst,size_t cap);
+#endif
 bool cc_hal_get_time(int *h, int *m, int *s, int *day, int *mon, int *year);
 
 /* --- Einstellungen (NVS bzw. Datei) --- */
