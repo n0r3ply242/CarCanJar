@@ -48,17 +48,17 @@ void scan_view_update(const diag_view *v) {
     unsigned e=v->elapsed_ms/1000,r=(v->remaining_ms+999)/1000;
     lv_label_set_text_fmt(clock_text,"Zeit %02u:%02u  |  Max. %02u:%02u",e/60,e%60,r/60,r%60);
     lv_label_set_text_fmt(count,"Schritte %u / %u",v->done,v->total);
-    lv_label_set_text_fmt(stats,"+%u  −%u  Timeout %u\nÜbersprungen %u",v->positive,v->negative,v->timeouts,v->skipped);
+    lv_label_set_text_fmt(stats,"+%u  -%u  Timeout %u\nÜbersprungen %u",v->positive,v->negative,v->timeouts,v->skipped);
     if(v->tx&&v->extended){
         lv_label_set_text_fmt(txleft,"TX %02X %02X",(unsigned)(v->tx>>24),(unsigned)(v->tx>>16)&255);
         lv_label_set_text_fmt(target,"%02X",(unsigned)(v->tx>>8)&255);
         lv_label_set_text_fmt(txright,"%02X",(unsigned)v->tx&255);
     }else{
         lv_label_set_text(txleft,"TX");lv_label_set_text(txright,"");
-        if(v->tx)lv_label_set_text_fmt(target,"%03X",(unsigned)v->tx);else lv_label_set_text(target,"—");
+        if(v->tx)lv_label_set_text_fmt(target,"%03X",(unsigned)v->tx);else lv_label_set_text(target,"-");
     }
     if(v->rx)lv_label_set_text_fmt(rx,v->extended?"RX erwartet: %08X":"RX erwartet: %03X",(unsigned)v->rx);
-    else lv_label_set_text(rx,"RX erwartet: —");
+    else lv_label_set_text(rx,"RX erwartet: -");
     char d[25]={0};
     for(unsigned i=0;i<v->dlc&&i<8;i++)snprintf(d+3*i,sizeof(d)-3*i,"%02X ",v->bytes[i]);
     if(v->frames)lv_label_set_text_fmt(live,v->live_ext?"RX %08X · %u Frames\n%s":"RX %03X · %u Frames\n%s",(unsigned)v->live_id,v->frames,d);
