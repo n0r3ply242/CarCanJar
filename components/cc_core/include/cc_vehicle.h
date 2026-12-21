@@ -53,6 +53,7 @@ typedef struct {
     const char *status_note;  /**< Hinweis zum Datenstand */
 } cc_vehicle_profile_t;
 
+bool cc_vehicle_folder(cc_vehicle_id_t id, const char *vin, char out[32]);
 const cc_vehicle_profile_t *cc_vehicle_get(cc_vehicle_id_t id);
 const cc_vehicle_profile_t *cc_vehicle_by_key(const char *key);
 

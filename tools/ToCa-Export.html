@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarCanJar · USB-Export</title>
+<style>
+*{box-sizing:border-box}body{background:#121213;color:#eee;font:16px/1.5 system-ui;margin:0 auto;padding:5vh 5vw;max-width:1000px}b{color:#ff6969}h1{font-size:clamp(24px,4vw,36px);margin:18px 0 0}p{color:#c3c3c6}section{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0}button,select,a{border-radius:8px;font:inherit;font-weight:600;background:#323236;border:1px solid #525256;color:white;padding:11px 16px;text-decoration:none;cursor:pointer}button:first-child,a{background:#c52632;border-color:#c52632}button:disabled,select:disabled{opacity:.5;cursor:default}pre{padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #414145;background:#1c1c1e;border-radius:10px;font:14px/1.65 Consolas,monospace}output{color:#ffd39e}small{color:#aaa}
+</style>
+<strong>CarCan<b>Jar</b>　/　ToCa · T1.0.0</strong>
+<h1>Mercedes · Scanberichte</h1>
+<p>Nach dem Scan vom Fahrzeug trennen und ToCa per USB mit dem PC verbinden. ESP Web Flasher und serielle Monitore trennen. In Chrome oder Edge den USB-Anschluss des ESP32-S3 auswählen.</p>
+<section><button id="openPort">USB verbinden</button><button id="refresh" disabled>Liste laden</button><select aria-label="Bericht" id="list" disabled></select><button id="fetchReport" disabled>Lesen</button><button id="closePort" disabled>Trennen</button></section>
+<output id="msg" role="status">Bereit. Die Daten bleiben auf diesem PC.</output>
+<section><a hidden id="save">Bericht speichern</a></section>
+<pre id="preview">Hier erscheint der gewählte Bericht.</pre>
+<small>Die FIN kann im Bericht enthalten sein. Vor dem Teilen prüfen. Bis zu acht Berichte bleiben auf ToCa gespeichert. Kein automatisches Überschreiben.</small>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const [connect,refresh,list,read,disconnect,msg,save,preview]=['openPort','refresh','list','fetchReport','closePort','msg','save','preview'].map(byId);
+let port,reader,writer,request;
+function controls(busy=false){
+ connect.disabled=!!port||busy;
+ refresh.disabled=disconnect.disabled=!port||busy;
+ read.disabled=list.disabled=!port||busy||!list.value;
+}
+function reset(){
+ if(save.hasAttribute('href')) URL.revokeObjectURL(save.href);
+ save.removeAttribute('href'); save.hidden=true; preview.textContent='Kein Bericht geladen.';
+}
+function crc32(bytes){
+ let c=0xffffffff;
+ for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}
+ return (c^0xffffffff)>>>0;
+}
+function decode(hex,n,crc){
+ if(hex.length!==2*n||!/^[a-f0-9]+$/i.test(hex))throw Error('Übertragung unvollständig. Bitte erneut lesen.');
+ const bytes=Uint8Array.from(hex.match(/../g),s=>parseInt(s,16));
+ if(crc32(bytes)!==crc)throw Error('Prüfsumme falsch. Bitte erneut lesen.');
+ return bytes;
+}
+function finish(text){
+ clearTimeout(request?.timer);request=null;msg.textContent=text;controls();
+}
+function consume(s){
+ if(!request)return;
+ if(/@BUSY|@ERROR/.test(s))return finish('Gerät beschäftigt oder Bericht nicht lesbar.');
+ let m=s.match(/@LIST((?: [0-9]+)*) END/);
+ if(m&&!request.id){
+  list.replaceChildren();
+  for(const id of m[1].trim().split(' ').filter(Boolean))list.add(new Option('Scan #'+id,id));
+  return finish(list.value?'Bericht wählen und Lesen anklicken.':'Noch keine gespeicherten Scans.');
+ }
+ m=s.match(/@REPORT (\d+) (\d+) ([0-9a-f]{8})/i);
+ if(m&&m[1]===request.id){request.size=Number(m[2]);request.crc=parseInt(m[3],16);return}
+ m=s.match(/^@D ([a-f0-9]+)$/i);
+ if(m&&request.size){request.hex+=m[1];return}
+ if(s==='@DONE'&&request.size){
+  try{
+   const bytes=decode(request.hex,request.size,request.crc);
+   preview.textContent=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+   const isJson=preview.textContent.trimStart().startsWith('{');
+   if(isJson) JSON.parse(preview.textContent);
+   save.href=URL.createObjectURL(new Blob([bytes],{type:isJson?'application/json':'text/plain;charset=utf-8'}));
+   save.download='CarCanJar_Scan_'+request.id+(isJson?'.json':'.txt');save.hidden=false;
+   finish('Prüfsumme stimmt. Bericht kann gespeichert werden.');
+  }catch(e){finish(e.message)}
+ }
+}
+async function receive(r){
+ let tail='';const decoder=new TextDecoder();
+ try{for(;;){
+   const {done,value}=await r.read();if(done)break;
+   tail+=decoder.decode(value,{stream:true});
+   const lines=tail.split('\n');tail=lines.pop();
+   for(const line of lines)consume(line.trim());
+ }}catch(e){finish('USB getrennt. Bitte neu verbinden.')}
+ finally{r.releaseLock();if(reader===r){reader=null;await closeUsb()}}
+}
+async function command(id=''){
+ reset();controls(true);msg.textContent='Warte auf ToCa …';
+ request={id,hex:'',timer:setTimeout(()=>finish('Keine vollständige Antwort. Nach dem Start Liste erneut laden.'),id?180000:8000)};
+ try{await writer.write(new TextEncoder().encode('reports'+(id?' '+id+' hex':'')+'\r'))}
+ catch(e){finish(e.message)}
+}
+async function closeUsb(){
+ const p=port;port=null;const r=reader;reader=null;
+ try{await r?.cancel();writer?.releaseLock();writer=null;await p?.close()}catch{}
+ finish('USB getrennt.');
+}
+connect.onclick=async()=>{
+ if(!navigator.serial)return finish('Web Serial benötigt Chrome oder Edge auf dem PC.');
+ controls(true);
+ try{
+  const p=await navigator.serial.requestPort();await p.open({baudRate:115200});port=p;
+  writer=p.writable.getWriter();reader=p.readable.getReader();receive(reader);
+  await new Promise(resolve=>setTimeout(resolve,1400));if(port)await command();
+ }catch(e){await closeUsb();finish(e.message)}
+};
+disconnect.onclick=closeUsb;refresh.onclick=()=>command();read.onclick=()=>command(list.value);list.onchange=reset;
+</script></html>

@@ -1,3 +1,9 @@
+# ToCa 0.4.0
+
+Physisch RGB 800 × 480, logisch 480 × 800. Zwei native Panelpuffer und ein zusätzlicher RGB565-Zeichenpuffer mit 768000 Byte im PSRAM. GT911 wird invers abgebildet. PCF85063A über I²C an 0x51 in UTC. Pufferbatterie prüfen.
+
+[Abnahme](V0.4.0-TEST.md)
+
 # Hardware – ToCa
 
 **Waveshare ESP32-S3-Touch-LCD-4.3B(-BOX)**, ESP32-S3 (N16R8: 16 MB Flash, 8 MB Octal-PSRAM), 4,3" 800×480 RGB-LCD, GT911-Touch, CAN, RS485, microSD.

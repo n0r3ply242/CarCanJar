@@ -1,6 +1,6 @@
 /*
  * CarCanJar PC-Simulator.
- *  ohne Argumente:          SDL2-Fenster 800x480, Maus = Touch
+ *  ohne Argumente:          SDL2-Fenster 480x800, Maus = Touch
  *  --screenshots <ordner>:  headless, rendert alle Seiten als PPM (für Doku/Review)
  * Alle CAN-Daten sind SIMULATIONSDATEN.
  */
@@ -18,8 +18,8 @@ void cc_sim_set_event(bool on);
 bool cc_hal_can_start(uint32_t bitrate);
 bool cc_hal_log_start(void);
 
-#define W 800
-#define H 480
+#define W 480
+#define H 800
 
 static uint32_t s_fb[W * H];
 static uint64_t s_sim_us;
@@ -85,7 +85,7 @@ static int screenshots(const char *dir)
     /* Signal-Labor-Durchlauf mit simuliertem Ereignis (Bedienung per Klick-Event) */
     cc_ui_show(CC_PAGE_LAB);
     lv_obj_t *content = lv_obj_get_child(lv_screen_active(), 1);
-    lv_obj_t *lab_btn = lv_obj_get_child(lv_obj_get_child(content, 0), 1);
+    lv_obj_t *lab_btn = lv_obj_get_child(lv_obj_get_child(content, 1), 1);
     run_ms(200);
     lv_obj_send_event(lab_btn, LV_EVENT_CLICKED, NULL);   /* Referenz starten */
     run_ms(3000);
