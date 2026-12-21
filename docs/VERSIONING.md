@@ -5,3 +5,5 @@
 - Diagnose- und Berichtscode in cc_mercedes, bestehender OBD-Codec in cc_core und exklusive TWAI-Sitzung in cc_can. Keine doppelte Hardwareimplementierung. Änderungen am Core in eigenem PR begründen.
 - PR von T nach main bleibt Entwurf; nur nach Abnahme geprüfte Änderungen übernehmen. main ist tatsächlich auf 0.1.0, daher enthält der PR auch die früheren Branchänderungen. Vor Merge Basis separat prüfen.
 - Tags T1.x.y für Test, M1.x.y für spätere stabile Builds; alte v0.x.y weiter gültig.
+
+CI veröffentlicht T1.0.0 nur für den gleichnamigen internen Testbranch nach erfolgreichen Host-/Simulator-Tests und ESP-IDF-Build als Pre-Release. Vorhandene Release-Assets werden nicht überschrieben; Nachbesserungen erhalten eine neue T-Version.
