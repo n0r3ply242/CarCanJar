@@ -1,0 +1,6 @@
+if(ESP_PLATFORM)
+    idf_component_register(SRCS cc_diag.c INCLUDE_DIRS include)
+else()
+    add_library(cc_diag STATIC cc_diag.c)
+    target_include_directories(cc_diag PUBLIC include)
+endif()

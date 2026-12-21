@@ -1,3 +1,20 @@
+## [T1.0.2]
+
+- Gemeinsame Bitratenauswahl für Firmware und Tests. T1.0.1 nutzte bereits eine separate, weniger strenge Erkennung ohne OBD-Voraussetzung.
+- Zwei passive Fenster je Bitrate, manuelle Auswahl nur bei fehlerfreier Stille. Keine zweite Diagnosehardware erforderlich.
+- Zeitpause, Entscheidungsgrund und Fensterstatistik. App-Update für Windows ab unveränderter T1.0.1 mit lokaler Sicherung.
+- Hardware- und Fahrzeugtest stehen aus.
+
+# T1.0.1
+
+XXL-Plan, Protokollparser, Hochkant-Progress, Berichtsformat v2 und lokale USB-Auswertung.
+
+# ToCa 0.4.0
+
+Hochformat, Zeit, WLAN, bessere OBD-Auswertung und Simulatorlauf. Umfang und ausstehende Hardwaretests siehe Abnahme.
+
+[Abnahme](V0.4.0-TEST.md)
+
 # Entwicklungsprotokoll
 
 ## 2026-12-17 – V0.1.0
@@ -24,3 +41,6 @@
 - Release v0.1.0 als Pre-release (nicht auf Hardware getestet), Komplettimage an 0x0.
 - CI: `.github/workflows/firmware.yml` nutzt Docker-Image `espressif/idf:v5.5.7` über `espressif/esp-idf-ci-action@v1.2.0`. Tag muss zu `CC_FW_VERSION` passen.
 - Neues Release: Version in `cc_version.h` + CHANGELOG erhöhen, mergen, Tag `vX.Y.Z` pushen.
+
+## 2026-12-21 · T1.0.0
+Basis feature/toca-0.4.0; main unverändert. Scan und Berichte getrennt erweitert; Hosttests lokal grün, Fahrzeugtests ausstehend.

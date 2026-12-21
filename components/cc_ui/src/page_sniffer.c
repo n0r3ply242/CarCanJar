@@ -68,11 +68,11 @@ static void setup_columns(void)
         static const char *h[] = { "Zeit (s)", "CAN-ID", "Typ", "DLC" };
         static const int w[] = { 86, 92, 44, 52 };
         for (int i = 0; i < 4; i++) {
-            lv_table_set_column_width(t, i, w[i]);
+            lv_table_set_column_width(t, i, w[i]*2);
             lv_table_set_cell_value(t, 0, i, h[i]);
         }
         for (int i = 0; i < 8; i++) {
-            lv_table_set_column_width(t, 4 + i, 36);
+            lv_table_set_column_width(t, 4 + i, 60);
             lv_table_set_cell_value_fmt(t, 0, 4 + i, "B%d", i);
         }
     } else {
@@ -80,14 +80,14 @@ static void setup_columns(void)
         static const char *h[] = { "CAN-ID", "Typ", "DLC" };
         static const int w[] = { 92, 44, 52 };
         for (int i = 0; i < 3; i++) {
-            lv_table_set_column_width(t, i, w[i]);
+            lv_table_set_column_width(t, i, w[i]*2);
             lv_table_set_cell_value(t, 0, i, h[i]);
         }
         for (int i = 0; i < 8; i++) {
-            lv_table_set_column_width(t, 3 + i, 36);
+            lv_table_set_column_width(t, 3 + i, 60);
             lv_table_set_cell_value_fmt(t, 0, 3 + i, "B%d", i);
         }
-        lv_table_set_column_width(t, 11, 56);
+        lv_table_set_column_width(t, 11, 148);
         lv_table_set_cell_value(t, 0, 11, "Hz");
     }
     lv_table_set_row_count(t, 1);
@@ -233,7 +233,10 @@ static void rec_cb(lv_event_t *e)
     cc_log_status_t ls;
     cc_hal_log_get_status(&ls);
     if (ls.active) cc_hal_log_stop();
-    else cc_hal_log_start();
+    else if (!cc_hal_log_start()) {
+        cc_ui_show(CC_PAGE_LOGGER);
+        return;
+    }
     update_side();
 }
 
@@ -294,22 +297,23 @@ static void ta_focus_cb(lv_event_t *e)
 {
     (void)e;
     lv_obj_remove_flag(S.kb, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_move_foreground(S.kb);
+    lv_obj_move_to_index(S.kb,2);
+    lv_obj_scroll_to_view(S.ta,LV_ANIM_OFF);
 }
 
 static lv_obj_t *stat_row(lv_obj_t *parent, const char *icon, const char *name)
 {
-    lv_obj_t *r = lv_obj_create(parent);
-    lv_obj_set_size(r, lv_pct(100), 25);
+    lv_obj_t *r = cc_card(parent,0,0);
+    lv_obj_set_size(r,lv_pct(100),LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(r, 0, 0);
     lv_obj_set_style_pad_all(r, 0, 0);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *l = cc_label(r, &cc_font_14, CC_COL_TEXT2, "");
+    lv_obj_t *l = cc_label(r, &cc_font_24, CC_COL_TEXT2, "");
     lv_label_set_text_fmt(l, "%s  %s", icon, name);
-    lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t *v = cc_label(r, &cc_font_18, CC_COL_TEXT, "0");
-    lv_obj_align(v, LV_ALIGN_RIGHT_MID, 0, 0);
+    (void)l;
+    lv_obj_t *v = cc_label(r, &cc_body, CC_COL_TEXT, "0");
+    (void)v;
     return v;
 }
 
@@ -328,8 +332,8 @@ void page_sniffer_create(lv_obj_t *c)
     lv_buttonmatrix_set_button_ctrl_all(S.seg, LV_BUTTONMATRIX_CTRL_CHECKABLE);
     lv_buttonmatrix_set_button_ctrl(S.seg, 1, LV_BUTTONMATRIX_CTRL_CHECKED);
     S.mode = MODE_IDS;
-    lv_obj_set_size(S.seg, 200, 50);
-    lv_obj_set_pos(S.seg, 12, 8);
+    lv_obj_set_size(S.seg,lv_pct(100),82);
+    (void)S.seg;
     lv_obj_set_style_bg_color(S.seg, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(S.seg, CC_COL_BORDER, 0);
     lv_obj_set_style_pad_all(S.seg, 4, 0);
@@ -343,8 +347,8 @@ void page_sniffer_create(lv_obj_t *c)
     lv_textarea_set_placeholder_text(S.ta, CC_ICON_FILTER " ID (Hex)");
     lv_textarea_set_accepted_chars(S.ta, "0123456789ABCDEFabcdef");
     lv_textarea_set_max_length(S.ta, 8);
-    lv_obj_set_size(S.ta, 170, 50);
-    lv_obj_set_pos(S.ta, 222, 8);
+    lv_obj_set_size(S.ta,lv_pct(100),70);
+    (void)S.ta;
     lv_obj_set_style_bg_color(S.ta, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(S.ta, CC_COL_BORDER, 0);
     lv_obj_add_event_cb(S.ta, ta_focus_cb, LV_EVENT_FOCUSED, NULL);
@@ -352,27 +356,27 @@ void page_sniffer_create(lv_obj_t *c)
 
     S.dd_type = lv_dropdown_create(c);
     lv_dropdown_set_options(S.dd_type, "Alle\nStandard\nExtended");
-    lv_obj_set_size(S.dd_type, 150, 50);
-    lv_obj_set_pos(S.dd_type, 402, 8);
+    lv_obj_set_size(S.dd_type,lv_pct(100),68);
+    (void)S.dd_type;
     lv_obj_set_style_bg_color(S.dd_type, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(S.dd_type, CC_COL_BORDER, 0);
     lv_obj_add_event_cb(S.dd_type, filter_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
     S.cb_hl = lv_checkbox_create(c);
     lv_checkbox_set_text(S.cb_hl, "Änderungen hervorheben");
-    lv_obj_set_style_text_font(S.cb_hl, &cc_font_14, 0);
+    lv_obj_set_style_text_font(S.cb_hl, &cc_font_24, 0);
     lv_obj_add_state(S.cb_hl, LV_STATE_CHECKED);
-    lv_obj_set_pos(S.cb_hl, 566, 20);
+    (void)S.cb_hl;
 
     /* --- Tabelle --- */
     S.table = lv_table_create(c);
-    lv_obj_set_size(S.table, 562, 262);
-    lv_obj_set_pos(S.table, 12, 66);
+    lv_obj_set_size(S.table,lv_pct(100),320);
+    (void)S.table;
     lv_obj_set_style_bg_color(S.table, CC_COL_SURFACE, 0);
     lv_obj_set_style_border_color(S.table, CC_COL_BORDER, 0);
     lv_obj_set_style_radius(S.table, 10, 0);
     lv_obj_set_style_pad_all(S.table, 0, 0);
-    lv_obj_set_style_text_font(S.table, &cc_font_14, LV_PART_ITEMS);
+    lv_obj_set_style_text_font(S.table, &cc_font_24, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(S.table, CC_COL_SURFACE, LV_PART_ITEMS);
     lv_obj_set_style_border_width(S.table, 1, LV_PART_ITEMS);
     lv_obj_set_style_border_color(S.table, lv_color_hex(0x242424), LV_PART_ITEMS);
@@ -385,8 +389,8 @@ void page_sniffer_create(lv_obj_t *c)
 
     /* --- Seitenleiste --- */
     lv_obj_t *side = lv_obj_create(c);
-    lv_obj_set_size(side, 202, 262);
-    lv_obj_set_pos(side, 586, 66);
+    lv_obj_set_size(side,lv_pct(100),LV_SIZE_CONTENT);
+    (void)side;
     lv_obj_set_style_bg_opa(side, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(side, 0, 0);
     lv_obj_set_style_pad_all(side, 0, 0);
@@ -396,20 +400,20 @@ void page_sniffer_create(lv_obj_t *c)
 
     lv_obj_t *c1 = cc_card(side, lv_pct(100), 70);
     lv_obj_set_style_pad_all(c1, 8, 0);
-    S.l_rec = cc_label(c1, &cc_font_14, CC_COL_TEXT, "");
+    S.l_rec = cc_label(c1, &cc_font_24, CC_COL_TEXT, "");
     lv_label_set_recolor(S.l_rec, true);
-    S.l_rec2 = cc_label(c1, &cc_font_14, CC_COL_TEXT2, "");
-    lv_obj_align(S.l_rec2, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    S.l_rec2 = cc_label(c1, &cc_font_24, CC_COL_TEXT2, "");
+    (void)S.l_rec2;
 
     lv_obj_t *c2 = cc_card(side, lv_pct(100), 64);
     lv_obj_set_style_pad_all(c2, 8, 0);
-    lv_obj_t *lt = cc_label(c2, &cc_font_14, CC_COL_TEXT2, CC_ICON_CHART "  Buslast*");
+    lv_obj_t *lt = cc_label(c2, &cc_font_24, CC_COL_TEXT2, CC_ICON_CHART "  Buslast*");
     (void)lt;
-    S.l_load = cc_label(c2, &cc_font_18, CC_COL_TEXT, "0 %");
-    lv_obj_align(S.l_load, LV_ALIGN_TOP_RIGHT, 0, -2);
+    S.l_load = cc_label(c2, &cc_body, CC_COL_TEXT, "0 %");
+    (void)S.l_load;
     S.bar_load = lv_bar_create(c2);
     lv_obj_set_size(S.bar_load, lv_pct(100), 10);
-    lv_obj_align(S.bar_load, LV_ALIGN_BOTTOM_MID, 0, 0);
+    (void)S.bar_load;
     lv_obj_set_style_bg_color(S.bar_load, CC_COL_SURFACE2, 0);
     lv_obj_set_style_bg_color(S.bar_load, CC_COL_ACCENT, LV_PART_INDICATOR);
 
@@ -422,19 +426,19 @@ void page_sniffer_create(lv_obj_t *c)
     S.l_ids  = stat_row(c3, CC_ICON_SNIFFER, "IDs");
     S.l_lost = stat_row(c3, CC_ICON_ALERT, "Verloren");
 
-    S.l_state = cc_label(c, &cc_font_14, CC_COL_TEXT2, "");
-    lv_obj_set_pos(S.l_state, 14, 332);
-    lv_obj_t *hint = cc_label(c, &cc_font_14, CC_COL_MUTED, "* Schätzung ohne Bitstuffing");
-    lv_obj_set_pos(hint, 586, 332);
+    S.l_state = cc_label(c, &cc_font_24, CC_COL_TEXT2, "");
+    (void)S.l_state;
+    lv_obj_t *hint = cc_label(c, &cc_font_24, CC_COL_MUTED, "* Schätzung ohne Bitstuffing");
+    (void)hint;
 
     /* --- Aktionsleiste --- */
     lv_obj_t *bar = lv_obj_create(c);
-    lv_obj_set_size(bar, 776, 60);
-    lv_obj_set_pos(bar, 12, 356);
+    lv_obj_set_size(bar,lv_pct(100),LV_SIZE_CONTENT);
+    (void)bar;
     lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(bar, 0, 0);
     lv_obj_set_style_pad_all(bar, 0, 0);
-    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
     S.btn_pause = cc_button(bar, S.paused ? CC_ICON_PLAY : CC_ICON_PAUSE, S.paused ? "Weiter" : "Pause", S.paused, pause_cb, NULL);
@@ -442,19 +446,20 @@ void page_sniffer_create(lv_obj_t *c)
     lv_obj_t *bm = cc_button(bar, CC_ICON_MARKER, "Marker", false, marker_cb, NULL);
     lv_obj_t *br = cc_button(bar, CC_ICON_RESET, "Leeren", false, reset_cb, NULL);
     lv_obj_t *bl = cc_button(bar, CC_ICON_LAB, "Signal-Labor", false, lab_cb, NULL);
-    lv_obj_set_width(S.btn_pause, 138);
-    lv_obj_set_width(S.btn_rec, 160);
-    lv_obj_set_width(bm, 130);
-    lv_obj_set_width(br, 130);
-    lv_obj_set_width(bl, 190);
+    lv_obj_set_width(S.btn_pause,lv_pct(100));
+    lv_obj_set_width(S.btn_rec,lv_pct(100));
+    lv_obj_set_width(bm,lv_pct(100));
+    lv_obj_set_width(br,lv_pct(100));
+    lv_obj_set_width(bl,lv_pct(100));
 
     /* --- Hex-Tastatur für den ID-Filter --- */
     S.kb = lv_keyboard_create(c);
     lv_keyboard_set_map(S.kb, LV_KEYBOARD_MODE_USER_1, s_hex_map, s_hex_ctrl);
     lv_keyboard_set_mode(S.kb, LV_KEYBOARD_MODE_USER_1);
     lv_keyboard_set_textarea(S.kb, S.ta);
-    lv_obj_set_size(S.kb, 800, 200);
-    lv_obj_align(S.kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_size(S.kb,lv_pct(100),260);
+    lv_obj_set_style_text_font(S.kb,&lv_font_montserrat_24,LV_PART_ITEMS);
+    (void)S.kb;
     lv_obj_set_style_bg_color(S.kb, CC_COL_SURFACE, 0);
     lv_obj_set_style_bg_color(S.kb, CC_COL_SURFACE2, LV_PART_ITEMS);
     lv_obj_set_style_text_color(S.kb, CC_COL_TEXT, LV_PART_ITEMS);

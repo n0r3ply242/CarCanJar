@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarCanJar · USB-Export</title>
+<style>
+*{box-sizing:border-box}body{background:#121213;color:#eee;font:16px/1.5 system-ui;margin:0 auto;padding:5vh 5vw;max-width:1000px}b{color:#ff6969}h1{font-size:clamp(24px,4vw,36px);margin:18px 0 0}p{color:#c3c3c6}section{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:24px 0}button,select,a{border-radius:8px;font:inherit;font-weight:600;background:#323236;border:1px solid #525256;color:white;padding:11px 16px;text-decoration:none;cursor:pointer}button:first-child,a{background:#c52632;border-color:#c52632}button:disabled,select:disabled{opacity:.5;cursor:default}pre{padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #414145;background:#1c1c1e;border-radius:10px;font:14px/1.65 Consolas,monospace}output{color:#ffd39e}small{color:#aaa}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid #444;overflow-wrap:anywhere}input{font:inherit;background:#262626;color:white;border:1px solid #555;padding:8px;width:180px}#rows{overflow:auto;max-height:70vh}#rows th{position:sticky;top:0;background:#222}
+</style>
+<strong>CarCan<b>Jar</b>　/　ToCa · T1.0.2</strong>
+<h1>Mercedes · Scanberichte</h1>
+<p>Nach dem Scan vom Fahrzeug trennen und ToCa per USB mit dem PC verbinden. ESP Web Flasher und serielle Monitore trennen. In Chrome oder Edge den USB-Anschluss des ESP32-S3 auswählen.</p>
+<section><button id="openPort">USB verbinden</button><button id="refresh" disabled>Liste laden</button><select aria-label="Bericht" id="list" disabled></select><button id="fetchReport" disabled>Lesen</button><button id="closePort" disabled>Trennen</button></section>
+<output id="msg" role="status">Bereit. Die Daten bleiben auf diesem PC.</output>
+<section><a hidden id="save">Bericht speichern</a></section>
+<section><label>JSON-Datei <input id="import" type="file" accept=".json,application/json"></label></section>
+<div id="viewer" hidden>
+<section><select id="protocol"><option value="">Alle Protokolle</option><option>OBD-II</option><option>UDS</option><option>KWP2000</option></select>
+<select id="bits"><option value="">Alle ID-Längen</option><option>11</option><option>29</option></select>
+<select id="status"><option value="">Alle Antworten</option></select>
+<input id="address" placeholder="TX oder RX (Hex)">
+<select id="verified"><option value="">Alle Verifizierungen</option><option>positive_read_response</option><option>not_identified</option></select>
+<select id="rate"><option value="">Alle Bitraten</option></select>
+<button id="csv">CSV</button><button id="xml">XML</button></section>
+<output id="summary"></output><div id="rows"><table><thead id="head"></thead><tbody id="results"></tbody></table></div>
+</div>
+<pre id="preview">Hier erscheint der gewählte Bericht.</pre>
+<small>Die FIN kann im Bericht enthalten sein. Vor dem Teilen prüfen. Bis zu acht Berichte bleiben auf ToCa gespeichert. Kein automatisches Überschreiben.</small>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const [connect,refresh,list,read,disconnect,msg,save,preview]=['openPort','refresh','list','fetchReport','closePort','msg','save','preview'].map(byId);
+let port,reader,writer,request,report,rows=[];
+const filters=['protocol','bits','status','address','rate','verified'].map(byId);
+function address(v,b){return Number.isInteger(v)?'0x'+v.toString(16).toUpperCase().padStart(b===29?8:3,'0'):''}
+function normalized(d){
+ if(d.xxl?.columns&&Array.isArray(d.xxl.rows))return d.xxl.rows.map(a=>Object.fromEntries(d.xxl.columns.map((k,i)=>[k,a[i]]))).map(a=>({...a,bitrate:d.active_bitrate||0,verification_status:a.status==='positive_response'?'positive_read_response':'not_identified'}));
+ return (d.obd||[]).map(a=>({...a,protocol_requested:a.protocol,status:a.status,bitrate:d.active_bitrate,verification_status:'not_identified'}));
+}
+function loadReport(d){
+ report=d;rows=normalized(d);
+ const st=byId('status'),rate=byId('rate');
+ st.replaceChildren(new Option('Alle Antworten',''));rate.replaceChildren(new Option('Alle Bitraten',''));
+ for(const v of [...new Set(rows.map(a=>a.status))])st.add(new Option(v,v));
+ for(const v of [...new Set(rows.map(a=>a.bitrate))])rate.add(new Option(v+' bit/s',v));
+ byId('viewer').hidden=false;render();
+}
+function filtered(){
+ const [p,b,s,a,r,v]=filters.map(x=>x.value.trim());
+ return rows.filter(x=>(!p||x.protocol_requested===p)&&(!b||String(x.identifier_bits)===b)&&(!s||x.status===s)&&(!r||String(x.bitrate)===r)&&(!v||x.verification_status===v)&&(!a||[x.tx_id,x.rx_id].some(v=>address(v,x.identifier_bits).toLowerCase().includes(a.toLowerCase()))));
+}
+const cols=['bitrate','identifier_bits','protocol_requested','tx_id','rx_id','status','verification_status','response_ms','nrc','response_hex'];
+function val(x,k){return k==='tx_id'||k==='rx_id'?address(x[k],x.identifier_bits):x[k]??''}
+function render(){
+ const data=filtered(),head=byId('head'),body=byId('results');
+ head.replaceChildren();body.replaceChildren();
+ const h=document.createElement('tr');for(const k of cols){const c=document.createElement('th');c.textContent=k;h.append(c)}head.append(h);
+ for(const x of data){const tr=document.createElement('tr');for(const k of cols){const c=document.createElement('td');c.textContent=String(val(x,k));tr.append(c)}body.append(tr)}
+ byId('summary').textContent=data.length+' / '+rows.length+' Diagnosezeilen · '+(report?.scan_status||'')+(report?.xxl?.raw_truncated?' · Rohdaten begrenzt':'');
+}
+function download(text,type,ext){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download='CarCanJar_Scan.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+const quote=s=>'"'+String(s).replaceAll('"','""')+'"';
+const xml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
+const xmlValue=(key,v)=>'<'+key+'>'+(Array.isArray(v)?v.map(a=>xmlValue('item',a)).join(''):v!==null&&typeof v==='object'?Object.entries(v).map(([k,a])=>'<field name="'+xml(k)+'">'+xmlValue('value',a)+'</field>').join(''):xml(v??''))+'</'+key+'>';
+byId('csv').onclick=()=>download([cols.join(','),...filtered().map(a=>cols.map(k=>quote(val(a,k))).join(','))].join('\r\n'),'text/csv','csv');
+byId('xml').onclick=()=>download('<?xml version="1.0" encoding="UTF-8"?>'+xmlValue('scan',report),'application/xml','xml');
+filters.forEach(x=>x.onchange=render);byId('address').oninput=render;
+byId('import').onchange=async e=>{try{const t=await e.target.files[0].text();loadReport(JSON.parse(t));preview.textContent=t;msg.textContent='Lokale Datei geladen.'}catch(err){msg.textContent=err.message}};
+
+function controls(busy=false){
+ connect.disabled=!!port||busy;
+ refresh.disabled=disconnect.disabled=!port||busy;
+ read.disabled=list.disabled=!port||busy||!list.value;
+}
+function reset(){
+ if(save.hasAttribute('href')) URL.revokeObjectURL(save.href);
+ save.removeAttribute('href'); save.hidden=true;byId('viewer').hidden=true; preview.textContent='Kein Bericht geladen.';
+}
+function crc32(bytes){
+ let c=0xffffffff;
+ for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}
+ return (c^0xffffffff)>>>0;
+}
+function decode(hex,n,crc){
+ if(hex.length!==2*n||!/^[a-f0-9]+$/i.test(hex))throw Error('Übertragung unvollständig. Bitte erneut lesen.');
+ const bytes=Uint8Array.from(hex.match(/../g),s=>parseInt(s,16));
+ if(crc32(bytes)!==crc)throw Error('Prüfsumme falsch. Bitte erneut lesen.');
+ return bytes;
+}
+function finish(text){
+ clearTimeout(request?.timer);request=null;msg.textContent=text;controls();
+}
+function consume(s){
+ if(!request)return;
+ if(/@BUSY|@ERROR/.test(s))return finish('Gerät beschäftigt oder Bericht nicht lesbar.');
+ let m=s.match(/@LIST((?: [0-9]+)*) END/);
+ if(m&&!request.id){
+  list.replaceChildren();
+  for(const id of m[1].trim().split(' ').filter(Boolean))list.add(new Option('Scan #'+id,id));
+  return finish(list.value?'Bericht wählen und Lesen anklicken.':'Noch keine gespeicherten Scans.');
+ }
+ m=s.match(/@REPORT (\d+) (\d+) ([0-9a-f]{8})/i);
+ if(m&&m[1]===request.id){request.size=Number(m[2]);request.crc=parseInt(m[3],16);return}
+ m=s.match(/^@D ([a-f0-9]+)$/i);
+ if(m&&request.size){request.hex+=m[1];return}
+ if(s==='@DONE'&&request.size){
+  try{
+   const bytes=decode(request.hex,request.size,request.crc);
+   preview.textContent=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+   const isJson=preview.textContent.trimStart().startsWith('{');
+   if(isJson) loadReport(JSON.parse(preview.textContent));
+   save.href=URL.createObjectURL(new Blob([bytes],{type:isJson?'application/json':'text/plain;charset=utf-8'}));
+   save.download='CarCanJar_Scan_'+request.id+(isJson?'.json':'.txt');save.hidden=false;
+   finish('Prüfsumme stimmt. Bericht kann gespeichert werden.');
+  }catch(e){finish(e.message)}
+ }
+}
+async function receive(r){
+ let tail='';const decoder=new TextDecoder();
+ try{for(;;){
+   const {done,value}=await r.read();if(done)break;
+   tail+=decoder.decode(value,{stream:true});
+   const lines=tail.split('\n');tail=lines.pop();
+   for(const line of lines)consume(line.trim());
+ }}catch(e){finish('USB getrennt. Bitte neu verbinden.')}
+ finally{r.releaseLock();if(reader===r){reader=null;await closeUsb()}}
+}
+async function command(id=''){
+ reset();controls(true);msg.textContent='Warte auf ToCa …';
+ request={id,hex:'',timer:setTimeout(()=>finish('Keine vollständige Antwort. Nach dem Start Liste erneut laden.'),id?180000:8000)};
+ try{await writer.write(new TextEncoder().encode('reports'+(id?' '+id+' hex':'')+'\r'))}
+ catch(e){finish(e.message)}
+}
+async function closeUsb(){
+ const p=port;port=null;const r=reader;reader=null;
+ try{await r?.cancel();writer?.releaseLock();writer=null;await p?.close()}catch{}
+ finish('USB getrennt.');
+}
+connect.onclick=async()=>{
+ if(!navigator.serial)return finish('Web Serial benötigt Chrome oder Edge auf dem PC.');
+ controls(true);
+ try{
+  const p=await navigator.serial.requestPort();await p.open({baudRate:115200});port=p;
+  writer=p.writable.getWriter();reader=p.readable.getReader();receive(reader);
+  await new Promise(resolve=>setTimeout(resolve,1400));if(port)await command();
+ }catch(e){await closeUsb();finish(e.message)}
+};
+disconnect.onclick=closeUsb;refresh.onclick=()=>command();read.onclick=()=>command(list.value);list.onchange=reset;
+</script></html>
